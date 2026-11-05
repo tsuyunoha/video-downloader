@@ -2,13 +2,13 @@ import json
 import struct
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from urllib.parse import urlparse
 
-
 DOWNLOAD_DIR = Path(r"E:\1Download")
 OUTPUT_FORMAT = "%(title)s [%(resolution)s].%(ext)s"
-
+output_lock = threading.Lock()
 
 def read_message():
     raw_length = sys.stdin.buffer.read(4)
@@ -21,13 +21,13 @@ def read_message():
 
     return json.loads(data.decode("utf-8"))
 
-
 def send_message(message):
     data = json.dumps(message).encode("utf-8")
-    sys.stdout.buffer.write(struct.pack("=I", len(data)))
-    sys.stdout.buffer.write(data)
-    sys.stdout.buffer.flush()
 
+    with output_lock:
+        sys.stdout.buffer.write(struct.pack("=I", len(data)))
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
 
 def download_video(url):
     parsed = urlparse(url)
@@ -74,23 +74,47 @@ def download_video(url):
             "message": str(error)
         }
 
+def download_in_background(url, request_id):
+    result = download_video(url)
+
+    result["requestId"] = request_id
+    result["type"] = "DOWNLOAD_COMPLETE"
+
+    send_message(result)
 
 def main():
-    message = read_message()
+    while True:
+        message = read_message()
 
-    if not message:
-        return
+        if message is None:
+            break
 
-    if message.get("type") == "PING":
-        send_message({
-            "success": True,
-            "message": "Python 連線成功！"
-        })
+        request_id = message.get("requestId")
 
-    elif message.get("type") == "DOWNLOAD":
-        result = download_video(message.get("url", ""))
-        send_message(result)
+        if message.get("type") == "PING":
+            send_message({
+                "requestId": request_id,
+                "success": True,
+                "message": "Python 連線成功！"
+            })
 
+        elif message.get("type") == "DOWNLOAD":
+            url = message.get("url", "")
+
+            thread = threading.Thread(
+                target=download_in_background,
+                args=(url, request_id),
+                daemon=True
+            )
+
+            thread.start()
+
+            send_message({
+                "requestId": request_id,
+                "type": "DOWNLOAD_STARTED",
+                "success": True,
+                "message": "已開始背景下載"
+            })
 
 if __name__ == "__main__":
     main()

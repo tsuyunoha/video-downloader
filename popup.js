@@ -46,16 +46,13 @@ async function loadVideos() {
 
     button.addEventListener("click", async () => {
     button.disabled = true;
-    status.textContent = "正在下載，請稍候...";
+    status.textContent = "正在建立背景下載任務...";
 
     try {
-        const response = await chrome.runtime.sendNativeMessage(
-        "com.video_downloader.host",
-        {
-            type: "DOWNLOAD",
-            url: url
-        }
-        );
+        const response = await chrome.runtime.sendMessage({
+          type: "START_DOWNLOAD",
+          url: url
+        });
 
         status.textContent = response.message;
 
@@ -82,10 +79,9 @@ document.getElementById("testConnection").addEventListener(
     status.textContent = "正在連線...";
 
     try {
-      const response = await chrome.runtime.sendNativeMessage(
-        "com.video_downloader.host",
-        { type: "PING" }
-      );
+      const response = await chrome.runtime.sendMessage({
+        type: "TEST_NATIVE"
+      });
 
       status.textContent = response.message || "連線成功！";
     } catch (error) {
