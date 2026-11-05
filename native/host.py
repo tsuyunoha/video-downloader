@@ -30,6 +30,31 @@ def send_message(message):
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
 
+def parse_progress(line):
+    if not line.startswith("PROGRESS:"):
+        return None
+
+    values = line.removeprefix("PROGRESS:").strip().split("|", 4)
+
+    if len(values) != 5:
+        return None
+
+    percent, downloaded, total, speed, eta = values
+
+    def number(value):
+        try:
+            return float(value) if value not in ("NA", "None", "") else None
+        except ValueError:
+            return None
+
+    return {
+        "percent": number(percent.strip().replace("%", "")),
+        "downloaded": number(downloaded),
+        "total": number(total),
+        "speed": number(speed),
+        "eta": number(eta)
+    }
+
 def download_in_background(task_id):
     with tasks_lock:
         task = tasks[task_id]
@@ -39,6 +64,10 @@ def download_in_background(task_id):
         YT_DLP,
         "-P", str(DOWNLOAD_DIR),
         "-o", OUTPUT_FORMAT,
+        "--newline",
+        "--progress",
+        "--progress-template",
+        "download:PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s",
         "--",
         url
     ]
@@ -50,7 +79,7 @@ def download_in_background(task_id):
             command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
             errors="replace",
             creationflags=subprocess.CREATE_NO_WINDOW
@@ -63,7 +92,30 @@ def download_in_background(task_id):
         if should_stop:
             stop_process(process)
 
-        _, stderr = process.communicate()
+        output_lines = []
+
+        for line in process.stdout:
+            line = line.strip()
+            output_lines.append(line)
+
+            if len(output_lines) > 100:
+                output_lines.pop(0)
+
+            progress = parse_progress(line)
+
+            if progress is not None:
+                with tasks_lock:
+                    active = task["status"] == "downloading"
+
+                if active:
+                    send_message({
+                        "type": "DOWNLOAD_PROGRESS",
+                        "taskId": task_id,
+                        **progress
+                    })
+
+        process.wait()
+        stderr = "\n".join(output_lines)
 
         with tasks_lock:
             task["process"] = None

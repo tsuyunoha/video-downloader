@@ -1,5 +1,20 @@
 const taskViews = new Map();
 
+function formatBytes(bytes) {
+  if (bytes == null || !Number.isFinite(bytes)) return "未知";
+
+  const units = ["B", "KiB", "MiB", "GiB"];
+  let value = bytes;
+  let unit = 0;
+
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -14,10 +29,26 @@ async function sendDownloadAction(type, taskId) {
 }
 
 function updateTaskView(view, task) {
-  const { button, cancelButton, status } = view;
+  const { button, cancelButton, status, speed, progressBar } = view;
 
   button.disabled = false;
   cancelButton.hidden = true;
+
+  const percent = Number.isFinite(task?.percent)
+    ? Math.max(0, Math.min(100, task.percent))
+    : null;
+
+  progressBar.style.width = `${percent ?? 0}%`;
+
+  if (percent !== null) {
+    progressBar.setAttribute("aria-valuenow", String(percent));
+  } else {
+    progressBar.removeAttribute("aria-valuenow");
+  }
+
+  speed.textContent = task?.speed != null
+    ? `速度：${formatBytes(task.speed)}/s`
+    : "速度：—";
 
   switch (task?.status) {
     case "starting":
@@ -26,11 +57,21 @@ function updateTaskView(view, task) {
       status.textContent = "正在建立下載任務...";
       break;
 
-    case "downloading":
+    case "downloading": {
       button.textContent = "暫停";
       cancelButton.hidden = false;
-      status.textContent = "下載中 · 進度未知";
+
+      const percentage = percent !== null
+        ? `${percent.toFixed(1)}%`
+        : "進度未知";
+
+      const size = task.downloaded != null
+        ? `${formatBytes(task.downloaded)} / ${formatBytes(task.total)}`
+        : "";
+
+      status.textContent = `下載中 · ${percentage}${size ? ` · ${size}` : ""}`;
       break;
+    }
 
     case "paused":
       button.textContent = "繼續";
@@ -45,7 +86,8 @@ function updateTaskView(view, task) {
 
     case "failed":
       button.textContent = "Download";
-      status.textContent = `下載失敗：${task.message}`;
+      status.textContent = `下載失敗：${task.message?.trim().split("\n").pop() || "未知錯誤"}`;
+      status.title = task.message || "";
       break;
 
     case "cancelled":
@@ -184,7 +226,9 @@ async function loadVideos() {
       taskId: null,
       button,
       cancelButton,
-      status
+      status,
+      speed,
+      progressBar
     };
 
     taskViews.set(url, view);

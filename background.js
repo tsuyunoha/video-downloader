@@ -76,6 +76,20 @@ function connectHost() {
       }
     }
 
+    if (message.type === "DOWNLOAD_PROGRESS") {
+      const task = downloads.get(message.taskId);
+
+      if (task && task.status === "downloading") {
+        task.percent = message.percent;
+        task.downloaded = message.downloaded;
+        task.total = message.total;
+        task.speed = message.speed;
+        task.eta = message.eta;
+      }
+
+      return;
+    }
+
     if (
       message.type !== "DOWNLOAD_STARTED" &&
       message.type !== "DOWNLOAD_CONTROL" &&
