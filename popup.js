@@ -16,7 +16,10 @@ async function loadVideos() {
     tabId: tab.id
   });
 
-  const videos = response.videos;
+  const videos = response.videos || [];
+
+  document.getElementById("videoCount").textContent =
+    `${videos.length} 個影片`;
 
   container.replaceChildren();
 
@@ -29,37 +32,85 @@ async function loadVideos() {
     const item = document.createElement("div");
     item.className = "video";
 
-    const type = document.createElement("div");
+    const header = document.createElement("div");
+    header.className = "video-header";
+
+    const title = document.createElement("div");
+    title.className = "video-title";
+
+    try {
+      title.textContent =
+        decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
+        "未命名影片";
+    } catch {
+      title.textContent = "未命名影片";
+    }
+    title.title = url;
+
+    const type = document.createElement("span");
     type.className = "type";
     type.textContent = /\.m3u8(?:[?#]|$)/i.test(url)
       ? "M3U8"
       : "MP4";
 
+    header.append(title, type);
+
     const link = document.createElement("div");
     link.className = "url";
     link.textContent = url;
+    link.title = url;
+
+    const actions = document.createElement("div");
+    actions.className = "video-actions";
 
     const button = document.createElement("button");
+    button.className = "download-button";
     button.textContent = "Download";
 
-    const status = document.createElement("p");
+    actions.appendChild(button);
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "progress-track";
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "progress-bar";
+    progressBar.setAttribute("role", "progressbar");
+    progressBar.setAttribute("aria-label", "下載進度");
+    progressBar.setAttribute("aria-valuemin", "0");
+    progressBar.setAttribute("aria-valuemax", "100");
+    progressBar.removeAttribute("aria-valuenow");
+
+    progressTrack.appendChild(progressBar);
+
+    const footer = document.createElement("div");
+    footer.className = "video-footer";
+
+    const status = document.createElement("span");
+    status.className = "download-state";
+    status.textContent = "尚未下載";
+
+    const speed = document.createElement("span");
+    speed.className = "download-speed";
+    speed.textContent = "速度：—";
+
+    footer.append(status, speed);
 
     button.addEventListener("click", async () => {
       button.disabled = true;
       button.textContent = "Downloading...";
-      status.textContent = "正在建立背景下載任務...";
+      status.textContent = "正在建立下載任務...";
 
       try {
         const response = await chrome.runtime.sendMessage({
           type: "START_DOWNLOAD",
-          url: url
+          url
         });
 
         if (!response?.success) {
           throw new Error(response?.message || "無法建立下載任務");
         }
 
-        status.textContent = response.message;
+        status.textContent = "下載中 · 進度未知";
       } catch (error) {
         button.disabled = false;
         button.textContent = "Download";
@@ -67,9 +118,8 @@ async function loadVideos() {
       }
     });
 
-    item.append(type, link, button, status);
+    item.append(header, link, actions, progressTrack, footer);
     container.appendChild(item);
-
   });
 }
 
@@ -79,7 +129,6 @@ document.getElementById("testConnection").addEventListener(
   "click",
   async () => {
     const status = document.getElementById("connectionStatus");
-
     status.textContent = "正在連線...";
 
     try {
