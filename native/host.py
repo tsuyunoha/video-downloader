@@ -8,40 +8,35 @@ from urllib.parse import urlparse
 
 DOWNLOAD_DIR = Path(r"E:\1Download")
 OUTPUT_FORMAT = "%(title)s [%(resolution)s].%(ext)s"
+YT_DLP = r"C:\Users\Public\AppData\Local\Microsoft\WinGet\Packages\yt-dlp.yt-dlp_Microsoft.Winget.Source_8wekyb3d8bbwe\yt-dlp.exe"
+
 output_lock = threading.Lock()
+tasks_lock = threading.Lock()
+tasks = {}
 
 def read_message():
     raw_length = sys.stdin.buffer.read(4)
-
     if not raw_length:
         return None
 
     length = struct.unpack("=I", raw_length)[0]
     data = sys.stdin.buffer.read(length)
-
     return json.loads(data.decode("utf-8"))
 
 def send_message(message):
     data = json.dumps(message).encode("utf-8")
-
     with output_lock:
         sys.stdout.buffer.write(struct.pack("=I", len(data)))
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
 
-def download_video(url):
-    parsed = urlparse(url)
-
-    if parsed.scheme not in ("http", "https"):
-        return {
-            "success": False,
-            "message": "無效的影片網址"
-        }
-
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+def download_in_background(task_id):
+    with tasks_lock:
+        task = tasks[task_id]
+        url = task["url"]
 
     command = [
-        r"C:\Users\Public\AppData\Local\Microsoft\WinGet\Packages\yt-dlp.yt-dlp_Microsoft.Winget.Source_8wekyb3d8bbwe\yt-dlp.exe",
+        YT_DLP,
         "-P", str(DOWNLOAD_DIR),
         "-o", OUTPUT_FORMAT,
         "--",
@@ -49,71 +44,194 @@ def download_video(url):
     ]
 
     try:
-        result = subprocess.run(
+        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+        process = subprocess.Popen(
             command,
-            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             errors="replace",
             creationflags=subprocess.CREATE_NO_WINDOW
         )
 
-        if result.returncode == 0:
-            return {
-                "success": True,
-                "message": "影片下載完成！"
-            }
+        with tasks_lock:
+            task["process"] = process
+            should_stop = task["status"] != "downloading"
 
-        return {
-            "success": False,
-            "message": result.stderr[-1000:] or "下載失敗"
-        }
+        if should_stop:
+            stop_process(process)
+
+        _, stderr = process.communicate()
+
+        with tasks_lock:
+            task["process"] = None
+            status = task["status"]
+
+            if status == "downloading":
+                success = process.returncode == 0
+                task["status"] = "completed" if success else "failed"
+            else:
+                return
+
+        send_message({
+            "type": "DOWNLOAD_COMPLETE",
+            "taskId": task_id,
+            "success": success,
+            "message": (
+                "影片下載完成！"
+                if success
+                else stderr[-1000:] or "下載失敗"
+            )
+        })
 
     except OSError as error:
-        return {
+        with tasks_lock:
+            task["process"] = None
+            if task["status"] != "downloading":
+                return
+            task["status"] = "failed"
+
+        send_message({
+            "type": "DOWNLOAD_COMPLETE",
+            "taskId": task_id,
             "success": False,
             "message": str(error)
+        })
+
+def stop_process(process):
+    if process.poll() is not None:
+        return
+
+    subprocess.run(
+        ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW
+    )
+
+def start_task(task_id, url):
+    if urlparse(url).scheme not in ("http", "https"):
+        return False, "無效的影片網址"
+
+    with tasks_lock:
+        if task_id in tasks:
+            return False, "任務已存在"
+
+        tasks[task_id] = {
+            "url": url,
+            "status": "downloading",
+            "process": None,
+            "thread": None
         }
 
-def download_in_background(url, request_id):
-    result = download_video(url)
+    thread = threading.Thread(
+        target=download_in_background,
+        args=(task_id,),
+        daemon=True
+    )
 
-    result["requestId"] = request_id
-    result["type"] = "DOWNLOAD_COMPLETE"
+    with tasks_lock:
+        tasks[task_id]["thread"] = thread
 
-    send_message(result)
+    thread.start()
+    return True, "已開始背景下載"
+
+def control_task(task_id, action):
+    with tasks_lock:
+        task = tasks.get(task_id)
+        if not task:
+            return False, "找不到下載任務", None
+
+        status = task["status"]
+
+        if action == "PAUSE" and status == "downloading":
+            task["status"] = "paused"
+            process = task["process"]
+            thread = task["thread"]
+            next_status = "paused"
+
+        elif action == "CANCEL" and status in ("downloading", "paused"):
+            task["status"] = "cancelled"
+            process = task["process"]
+            thread = task["thread"]
+            next_status = "cancelled"
+
+        elif action == "RESUME" and status == "paused":
+            process = None
+            thread = task["thread"]
+            next_status = "downloading"
+
+        else:
+            return False, "目前狀態無法執行此操作", status
+
+    if action in ("PAUSE", "CANCEL"):
+        if process:
+            stop_process(process)
+        return True, "操作成功", next_status
+
+    # 等待上一個下載執行緒結束，避免同一影片重複下載。
+    if thread:
+        thread.join()
+
+    with tasks_lock:
+        if task["status"] != "paused":
+            return False, "任務狀態已改變", task["status"]
+
+        task["status"] = "downloading"
+        new_thread = threading.Thread(
+            target=download_in_background,
+            args=(task_id,),
+            daemon=True
+        )
+        task["thread"] = new_thread
+
+    new_thread.start()
+    return True, "已繼續下載", "downloading"
 
 def main():
     while True:
         message = read_message()
-
         if message is None:
             break
 
         request_id = message.get("requestId")
+        message_type = message.get("type")
 
-        if message.get("type") == "PING":
+        if message_type == "PING":
             send_message({
+                "type": "PONG",
                 "requestId": request_id,
                 "success": True,
                 "message": "Python 連線成功！"
             })
 
-        elif message.get("type") == "DOWNLOAD":
-            url = message.get("url", "")
-
-            thread = threading.Thread(
-                target=download_in_background,
-                args=(url, request_id),
-                daemon=True
-            )
-
-            thread.start()
+        elif message_type == "DOWNLOAD":
+            task_id = request_id
+            success, text = start_task(task_id, message.get("url", ""))
 
             send_message({
-                "requestId": request_id,
                 "type": "DOWNLOAD_STARTED",
-                "success": True,
-                "message": "已開始背景下載"
+                "requestId": request_id,
+                "taskId": task_id,
+                "success": success,
+                "message": text
+            })
+
+        elif message_type in ("PAUSE", "RESUME", "CANCEL"):
+            success, text, status = control_task(
+                message.get("taskId"),
+                message_type
+            )
+
+            send_message({
+                "type": "DOWNLOAD_CONTROL",
+                "requestId": request_id,
+                "taskId": message.get("taskId"),
+                "success": success,
+                "status": status,
+                "message": text
             })
 
 if __name__ == "__main__":

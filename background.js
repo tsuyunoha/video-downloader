@@ -49,22 +49,36 @@ function connectHost() {
     const requestId = message.requestId;
 
     if (message.type === "DOWNLOAD_COMPLETE") {
-      downloads.set(requestId, {
-        status: message.success ? "completed" : "failed",
-        message: message.message
-      });
+      const task = downloads.get(message.taskId ?? requestId);
+
+      if (task) {
+        task.status = message.success ? "completed" : "failed";
+        task.message = message.message;
+      }
       return;
     }
 
     if (message.type === "DOWNLOAD_STARTED") {
-      downloads.set(requestId, {
-        status: "downloading",
-        message: message.message
-      });
+      const task = downloads.get(message.taskId ?? requestId);
+
+      if (task) {
+        task.status = message.success ? "downloading" : "failed";
+        task.message = message.message;
+      }
+    }
+
+    if (message.type === "DOWNLOAD_CONTROL" && message.success) {
+      const task = downloads.get(message.taskId);
+
+      if (task) {
+        task.status = message.status;
+        task.message = message.message;
+      }
     }
 
     if (
       message.type !== "DOWNLOAD_STARTED" &&
+      message.type !== "DOWNLOAD_CONTROL" &&
       message.type !== "PONG"
     ) {
       return;
@@ -111,7 +125,10 @@ chrome.runtime.onMessage.addListener(
     if (
       message.type !== "TEST_NATIVE" &&
       message.type !== "START_DOWNLOAD" &&
-      message.type !== "GET_DOWNLOADS"
+      message.type !== "GET_DOWNLOADS" &&
+      message.type !== "PAUSE_DOWNLOAD" &&
+      message.type !== "RESUME_DOWNLOAD" &&
+      message.type !== "CANCEL_DOWNLOAD"
     ) {
       return false;
     }
@@ -125,13 +142,28 @@ chrome.runtime.onMessage.addListener(
 
     const requestId = crypto.randomUUID();
 
+    if (message.type === "START_DOWNLOAD") {
+      downloads.set(requestId, {
+        url: message.url,
+        status: "starting",
+        message: "正在建立下載任務..."
+      });
+    }
+
     pendingRequests.set(requestId, sendResponse);
 
+    const nativeTypes = {
+      TEST_NATIVE: "PING",
+      START_DOWNLOAD: "DOWNLOAD",
+      PAUSE_DOWNLOAD: "PAUSE",
+      RESUME_DOWNLOAD: "RESUME",
+      CANCEL_DOWNLOAD: "CANCEL"
+    };
+
     connectHost().postMessage({
-      type: message.type === "TEST_NATIVE"
-        ? "PING"
-        : "DOWNLOAD",
+      type: nativeTypes[message.type],
       requestId,
+      taskId: message.taskId,
       url: message.url
     });
 

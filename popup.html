@@ -154,6 +154,29 @@
       font-size: 11px;
       overflow-wrap: anywhere;
     }
+
+    .video-actions {
+      gap: 8px;
+    }
+
+    .cancel-button {
+      padding: 7px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: #a54750;
+      color: white;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .cancel-button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .cancel-button[hidden] {
+      display: none;
+    }
   </style>
 </head>
 <body>
