@@ -20,18 +20,6 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ["<all_urls>"] }
 );
 
-chrome.runtime.onMessage.addListener(
-  (message, sender, sendResponse) => {
-    if (message.type === "GET_VIDEOS") {
-      sendResponse({
-        videos: videos.get(message.tabId) || []
-      });
-    }
-
-    return false;
-  }
-);
-
 chrome.tabs.onRemoved.addListener((tabId) => {
   videos.delete(tabId);
 });
@@ -56,6 +44,8 @@ function connectHost() {
   nativePort = port;
 
   port.onMessage.addListener((message) => {
+    console.log("[Native Host]", message);
+
     const requestId = message.requestId;
 
     if (message.type === "DOWNLOAD_COMPLETE") {
@@ -71,6 +61,13 @@ function connectHost() {
         status: "downloading",
         message: message.message
       });
+    }
+
+    if (
+      message.type !== "DOWNLOAD_STARTED" &&
+      message.type !== "PONG"
+    ) {
+      return;
     }
 
     const callback = pendingRequests.get(requestId);
@@ -104,6 +101,13 @@ function connectHost() {
 
 chrome.runtime.onMessage.addListener(
   (message, sender, sendResponse) => {
+    if (message.type === "GET_VIDEOS") {
+      sendResponse({
+        videos: videos.get(message.tabId) || []
+      });
+      return false;
+    }
+
     if (
       message.type !== "TEST_NATIVE" &&
       message.type !== "START_DOWNLOAD" &&

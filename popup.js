@@ -45,22 +45,26 @@ async function loadVideos() {
     const status = document.createElement("p");
 
     button.addEventListener("click", async () => {
-    button.disabled = true;
-    status.textContent = "正在建立背景下載任務...";
+      button.disabled = true;
+      button.textContent = "Downloading...";
+      status.textContent = "正在建立背景下載任務...";
 
-    try {
+      try {
         const response = await chrome.runtime.sendMessage({
           type: "START_DOWNLOAD",
           url: url
         });
 
-        status.textContent = response.message;
+        if (!response?.success) {
+          throw new Error(response?.message || "無法建立下載任務");
+        }
 
-    } catch (error) {
-        status.textContent = `下載失敗：${error.message}`;
-    } finally {
+        status.textContent = response.message;
+      } catch (error) {
         button.disabled = false;
-    }
+        button.textContent = "Download";
+        status.textContent = `下載失敗：${error.message}`;
+      }
     });
 
     item.append(type, link, button, status);
