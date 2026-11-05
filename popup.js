@@ -39,8 +39,36 @@ async function loadVideos() {
     link.className = "url";
     link.textContent = url;
 
-    item.append(type, link);
+    const button = document.createElement("button");
+    button.textContent = "Download";
+
+    const status = document.createElement("p");
+
+    button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = "正在下載，請稍候...";
+
+    try {
+        const response = await chrome.runtime.sendNativeMessage(
+        "com.video_downloader.host",
+        {
+            type: "DOWNLOAD",
+            url: url
+        }
+        );
+
+        status.textContent = response.message;
+
+    } catch (error) {
+        status.textContent = `下載失敗：${error.message}`;
+    } finally {
+        button.disabled = false;
+    }
+    });
+
+    item.append(type, link, button, status);
     container.appendChild(item);
+
   });
 }
 
