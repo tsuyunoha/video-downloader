@@ -1,0 +1,9 @@
+{
+  "name": "com.video_downloader.host",
+  "description": "Video Downloader Native Host",
+  "path": "E:\\1Download\\_Code\\Chrome-Extensions\\video_downloader\\native\\dist\\host.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://bmdlchifahggofneipnecbbcnompmlhg/"
+  ]
+}
