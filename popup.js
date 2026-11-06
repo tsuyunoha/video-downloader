@@ -863,21 +863,3 @@ refreshDownloads().catch(console.error);
 setInterval(() => {
   refreshDownloads().catch(console.error);
 }, 1000);
-
-document.getElementById("testConnection").addEventListener(
-  "click",
-  async () => {
-    const status = document.getElementById("connectionStatus");
-    status.textContent = "正在連線...";
-
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "TEST_NATIVE"
-      });
-
-      status.textContent = response.message || "連線成功！";
-    } catch (error) {
-      status.textContent = `連線失敗：${error.message}`;
-    }
-  }
-);
