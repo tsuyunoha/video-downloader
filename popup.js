@@ -32,6 +32,33 @@ function createProgressBar() {
   return { track, bar };
 }
 
+function createOpenFileButton() {
+  const button = document.createElement("button");
+  button.className = "open-file-button";
+  button.title = "開啟檔案位置";
+  button.setAttribute("aria-label", "開啟檔案位置");
+  button.hidden = true;
+
+  button.innerHTML = `
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
+    </svg>
+  `;
+
+  return button;
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -212,28 +239,7 @@ function renderDownloadManager(downloads) {
       cancel.className = "cancel-button";
       cancel.textContent = "取消";
 
-      const openFile = document.createElement("button");
-      openFile.className = "open-file-button";
-      openFile.title = "開啟檔案位置";
-      openFile.setAttribute("aria-label", "開啟檔案位置");
-      openFile.hidden = true;
-
-      openFile.innerHTML = `
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
-        </svg>
-      `;
+      const openFile = createOpenFileButton();
 
       const retry = document.createElement("button");
       retry.className = "download-button";
@@ -622,28 +628,7 @@ async function loadVideos() {
     cancelButton.textContent = "取消";
     cancelButton.hidden = true;
 
-    const openFileButton = document.createElement("button");
-    openFileButton.className = "open-file-button";
-    openFileButton.title = "開啟檔案位置";
-    openFileButton.setAttribute("aria-label", "開啟檔案位置");
-    openFileButton.hidden = true;
-
-    openFileButton.innerHTML = `
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
-      </svg>
-    `;
+    const openFileButton = createOpenFileButton();
 
     actions.append(quality, button, cancelButton, openFileButton);
 
