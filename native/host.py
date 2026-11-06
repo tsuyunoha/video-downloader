@@ -120,6 +120,7 @@ def download_in_background(task_id):
         url = task["url"]
         title = task["title"]
         height = task["height"]
+        format_id = task["format_id"]
 
     output_format = OUTPUT_FORMAT
 
@@ -143,6 +144,9 @@ def download_in_background(task_id):
         "--",
         url
     ]
+
+    if format_id:
+        command[1:1] = ["-f", str(format_id)]
 
     try:
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -242,7 +246,7 @@ def stop_process(process):
         creationflags=subprocess.CREATE_NO_WINDOW
     )
 
-def start_task(task_id, url, title=None, height=None):
+def start_task(task_id, url, title=None, height=None, format_id=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址"
 
@@ -262,6 +266,7 @@ def start_task(task_id, url, title=None, height=None):
             "url": url,
             "title": title,
             "height": height,
+            "format_id": format_id,
             "status": "downloading",
             "process": None,
             "thread": None
@@ -432,7 +437,8 @@ def main():
                 task_id,
                 message.get("url", ""),
                 message.get("title"),
-                message.get("height")
+                message.get("height"),
+                message.get("formatId")
             )
 
             send_message({

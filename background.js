@@ -301,6 +301,7 @@ chrome.runtime.onMessage.addListener(
         url: message.url,
         title: message.title,
         height: message.height,
+        formatId: message.formatId,
         status: "starting",
         message: "正在建立下載任務...",
         percent: 0,
@@ -334,6 +335,7 @@ chrome.runtime.onMessage.addListener(
       url: message.url,
       title: message.title,
       height: message.height,
+      formatId: message.formatId,
       filePath: message.filePath
     });
 

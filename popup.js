@@ -282,7 +282,8 @@ function renderDownloadManager(downloads) {
             taskId,
             url: task.url,
             title: task.title,
-            height: task.height
+            height: task.height,
+            formatId: task.formatId
           });
 
           if (!result?.success) {
@@ -547,7 +548,10 @@ async function loadVideos() {
             type: "START_DOWNLOAD",
             url,
             title: videoMetadata?.title,
-            height: videoMetadata?.height
+            height: quality.hidden
+              ? videoMetadata?.height
+              : Number(quality.selectedOptions[0].textContent.replace("p", "")),
+            formatId: quality.hidden ? null : quality.value
           });
 
           if (!result?.success) {
