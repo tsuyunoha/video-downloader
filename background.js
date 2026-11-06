@@ -20,18 +20,6 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ["<all_urls>"] }
 );
 
-chrome.runtime.onMessage.addListener(
-  (message, sender, sendResponse) => {
-    if (message.type === "GET_VIDEOS") {
-      sendResponse({
-        videos: videos.get(message.tabId) || []
-      });
-    }
-
-    return false;
-  }
-);
-
 chrome.tabs.onRemoved.addListener((tabId) => {
   videos.delete(tabId);
 });
@@ -41,3 +29,158 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     videos.delete(tabId);
   }
 });
+
+let nativePort = null;
+const pendingRequests = new Map();
+const downloads = new Map();
+
+function connectHost() {
+  if (nativePort) return nativePort;
+
+  const port = chrome.runtime.connectNative(
+    "com.video_downloader.host"
+  );
+
+  nativePort = port;
+
+  port.onMessage.addListener((message) => {
+    console.log("[Native Host]", message);
+
+    const requestId = message.requestId;
+
+    if (message.type === "DOWNLOAD_COMPLETE") {
+      const task = downloads.get(message.taskId ?? requestId);
+
+      if (task) {
+        task.status = message.success ? "completed" : "failed";
+        task.message = message.message;
+      }
+      return;
+    }
+
+    if (message.type === "DOWNLOAD_STARTED") {
+      const task = downloads.get(message.taskId ?? requestId);
+
+      if (task) {
+        task.status = message.success ? "downloading" : "failed";
+        task.message = message.message;
+      }
+    }
+
+    if (message.type === "DOWNLOAD_CONTROL" && message.success) {
+      const task = downloads.get(message.taskId);
+
+      if (task) {
+        task.status = message.status;
+        task.message = message.message;
+      }
+    }
+
+    if (message.type === "DOWNLOAD_PROGRESS") {
+      const task = downloads.get(message.taskId);
+
+      if (task && task.status === "downloading") {
+        task.percent = message.percent;
+        task.downloaded = message.downloaded;
+        task.total = message.total;
+        task.speed = message.speed;
+        task.eta = message.eta;
+      }
+
+      return;
+    }
+
+    if (
+      message.type !== "DOWNLOAD_STARTED" &&
+      message.type !== "DOWNLOAD_CONTROL" &&
+      message.type !== "PONG"
+    ) {
+      return;
+    }
+
+    const callback = pendingRequests.get(requestId);
+
+    if (callback) {
+      callback(message);
+      pendingRequests.delete(requestId);
+    }
+});
+
+  port.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError?.message
+      || "Native Messaging 連線已中斷";
+
+    if (nativePort === port) {
+      nativePort = null;
+    }
+
+    for (const callback of pendingRequests.values()) {
+      callback({
+        success: false,
+        message: error
+      });
+    }
+
+    pendingRequests.clear();
+  });
+
+  return port;
+}
+
+chrome.runtime.onMessage.addListener(
+  (message, sender, sendResponse) => {
+    if (message.type === "GET_VIDEOS") {
+      sendResponse({
+        videos: videos.get(message.tabId) || []
+      });
+      return false;
+    }
+
+    if (
+      message.type !== "TEST_NATIVE" &&
+      message.type !== "START_DOWNLOAD" &&
+      message.type !== "GET_DOWNLOADS" &&
+      message.type !== "PAUSE_DOWNLOAD" &&
+      message.type !== "RESUME_DOWNLOAD" &&
+      message.type !== "CANCEL_DOWNLOAD"
+    ) {
+      return false;
+    }
+
+    if (message.type === "GET_DOWNLOADS") {
+      sendResponse({
+        downloads: Array.from(downloads.entries())
+      });
+      return false;
+    }
+
+    const requestId = crypto.randomUUID();
+
+    if (message.type === "START_DOWNLOAD") {
+      downloads.set(requestId, {
+        url: message.url,
+        status: "starting",
+        message: "正在建立下載任務..."
+      });
+    }
+
+    pendingRequests.set(requestId, sendResponse);
+
+    const nativeTypes = {
+      TEST_NATIVE: "PING",
+      START_DOWNLOAD: "DOWNLOAD",
+      PAUSE_DOWNLOAD: "PAUSE",
+      RESUME_DOWNLOAD: "RESUME",
+      CANCEL_DOWNLOAD: "CANCEL"
+    };
+
+    connectHost().postMessage({
+      type: nativeTypes[message.type],
+      requestId,
+      taskId: message.taskId,
+      url: message.url
+    });
+
+    return true;
+  }
+);

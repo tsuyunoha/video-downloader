@@ -1,3 +1,125 @@
+const taskViews = new Map();
+
+function formatBytes(bytes) {
+  if (bytes == null || !Number.isFinite(bytes)) return "未知";
+
+  const units = ["B", "KiB", "MiB", "GiB"];
+  let value = bytes;
+  let unit = 0;
+
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+
+  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+async function sendDownloadAction(type, taskId) {
+  const response = await chrome.runtime.sendMessage({
+    type,
+    taskId
+  });
+
+  if (!response?.success) {
+    throw new Error(response?.message || "操作失敗");
+  }
+
+  return response;
+}
+
+function updateTaskView(view, task) {
+  const { button, cancelButton, status, speed, progressBar } = view;
+
+  button.disabled = false;
+  cancelButton.hidden = true;
+
+  const percent = Number.isFinite(task?.percent)
+    ? Math.max(0, Math.min(100, task.percent))
+    : null;
+
+  progressBar.style.width = `${percent ?? 0}%`;
+
+  if (percent !== null) {
+    progressBar.setAttribute("aria-valuenow", String(percent));
+  } else {
+    progressBar.removeAttribute("aria-valuenow");
+  }
+
+  speed.textContent = task?.speed != null
+    ? `速度：${formatBytes(task.speed)}/s`
+    : "速度：—";
+
+  switch (task?.status) {
+    case "starting":
+      button.textContent = "Starting...";
+      button.disabled = true;
+      status.textContent = "正在建立下載任務...";
+      break;
+
+    case "downloading": {
+      button.textContent = "暫停";
+      cancelButton.hidden = false;
+
+      const percentage = percent !== null
+        ? `${percent.toFixed(1)}%`
+        : "進度未知";
+
+      const size = task.downloaded != null
+        ? `${formatBytes(task.downloaded)} / ${formatBytes(task.total)}`
+        : "";
+
+      status.textContent = `下載中 · ${percentage}${size ? ` · ${size}` : ""}`;
+      break;
+    }
+
+    case "paused":
+      button.textContent = "繼續";
+      cancelButton.hidden = false;
+      status.textContent = "已暫停";
+      break;
+
+    case "completed":
+      button.textContent = "Download";
+      status.textContent = "下載完成";
+      break;
+
+    case "failed":
+      button.textContent = "Download";
+      status.textContent = `下載失敗：${task.message?.trim().split("\n").pop() || "未知錯誤"}`;
+      status.title = task.message || "";
+      break;
+
+    case "cancelled":
+      button.textContent = "Download";
+      status.textContent = "已取消";
+      break;
+
+    default:
+      button.textContent = "Download";
+      status.textContent = "尚未下載";
+  }
+}
+
+async function refreshDownloads() {
+  const response = await chrome.runtime.sendMessage({
+    type: "GET_DOWNLOADS"
+  });
+
+  const downloads = response?.downloads || [];
+  const latestByUrl = new Map();
+
+  for (const [taskId, task] of downloads) {
+    latestByUrl.set(task.url, { ...task, taskId });
+  }
+
+  for (const [url, view] of taskViews) {
+    const task = latestByUrl.get(url);
+    view.taskId = task?.taskId || null;
+    updateTaskView(view, task);
+  }
+}
+
 async function loadVideos() {
   const container = document.getElementById("videos");
 
@@ -16,7 +138,10 @@ async function loadVideos() {
     tabId: tab.id
   });
 
-  const videos = response.videos;
+  const videos = response?.videos || [];
+
+  document.getElementById("videoCount").textContent =
+    `${videos.length} 個影片`;
 
   container.replaceChildren();
 
@@ -29,35 +154,175 @@ async function loadVideos() {
     const item = document.createElement("div");
     item.className = "video";
 
-    const type = document.createElement("div");
+    const header = document.createElement("div");
+    header.className = "video-header";
+
+    const title = document.createElement("div");
+    title.className = "video-title";
+
+    try {
+      title.textContent =
+        decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
+        "未命名影片";
+    } catch {
+      title.textContent = "未命名影片";
+    }
+
+    title.title = url;
+
+    const type = document.createElement("span");
     type.className = "type";
     type.textContent = /\.m3u8(?:[?#]|$)/i.test(url)
       ? "M3U8"
       : "MP4";
 
+    header.append(title, type);
+
     const link = document.createElement("div");
     link.className = "url";
     link.textContent = url;
+    link.title = url;
 
-    item.append(type, link);
+    const actions = document.createElement("div");
+    actions.className = "video-actions";
+
+    const button = document.createElement("button");
+    button.className = "download-button";
+    button.textContent = "Download";
+
+    const cancelButton = document.createElement("button");
+    cancelButton.className = "cancel-button";
+    cancelButton.textContent = "取消";
+    cancelButton.hidden = true;
+
+    actions.append(button, cancelButton);
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "progress-track";
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "progress-bar";
+    progressBar.setAttribute("role", "progressbar");
+    progressBar.setAttribute("aria-label", "下載進度");
+    progressBar.setAttribute("aria-valuemin", "0");
+    progressBar.setAttribute("aria-valuemax", "100");
+
+    progressTrack.appendChild(progressBar);
+
+    const footer = document.createElement("div");
+    footer.className = "video-footer";
+
+    const status = document.createElement("span");
+    status.className = "download-state";
+    status.textContent = "尚未下載";
+
+    const speed = document.createElement("span");
+    speed.className = "download-speed";
+    speed.textContent = "速度：—";
+
+    footer.append(status, speed);
+
+    const view = {
+      taskId: null,
+      button,
+      cancelButton,
+      status,
+      speed,
+      progressBar
+    };
+
+    taskViews.set(url, view);
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      cancelButton.disabled = true;
+      button.textContent = "Starting...";
+      status.textContent = "正在建立下載任務...";
+
+      try {
+        if (!view.taskId ||
+            ["completed", "failed", "cancelled"].includes(
+              (await getTask(view.taskId))?.status
+            )) {
+          const result = await chrome.runtime.sendMessage({
+            type: "START_DOWNLOAD",
+            url
+          });
+
+          if (!result?.success) {
+            throw new Error(result?.message || "無法建立下載任務");
+          }
+        } else {
+          const task = await getTask(view.taskId);
+
+          if (task?.status === "downloading") {
+            await sendDownloadAction("PAUSE_DOWNLOAD", view.taskId);
+          } else if (task?.status === "paused") {
+            await sendDownloadAction("RESUME_DOWNLOAD", view.taskId);
+          }
+        }
+
+        await refreshDownloads();
+      } catch (error) {
+        status.textContent = `操作失敗：${error.message}`;
+      } finally {
+        button.disabled = false;
+        cancelButton.disabled = false;
+      }
+    });
+
+    cancelButton.addEventListener("click", async () => {
+      if (!view.taskId) return;
+
+      button.disabled = true;
+      cancelButton.disabled = true;
+
+      try {
+        await sendDownloadAction("CANCEL_DOWNLOAD", view.taskId);
+        await refreshDownloads();
+      } catch (error) {
+        status.textContent = `取消失敗：${error.message}`;
+      } finally {
+        button.disabled = false;
+        cancelButton.disabled = false;
+      }
+    });
+
+    item.append(header, link, actions, progressTrack, footer);
     container.appendChild(item);
   });
+
+  await refreshDownloads();
+}
+
+async function getTask(taskId) {
+  const response = await chrome.runtime.sendMessage({
+    type: "GET_DOWNLOADS"
+  });
+
+  return (response?.downloads || []).find(
+    ([id]) => id === taskId
+  )?.[1];
 }
 
 loadVideos();
+
+setInterval(() => {
+  if (taskViews.size > 0) {
+    refreshDownloads().catch(console.error);
+  }
+}, 1000);
 
 document.getElementById("testConnection").addEventListener(
   "click",
   async () => {
     const status = document.getElementById("connectionStatus");
-
     status.textContent = "正在連線...";
 
     try {
-      const response = await chrome.runtime.sendNativeMessage(
-        "com.video_downloader.host",
-        { type: "PING" }
-      );
+      const response = await chrome.runtime.sendMessage({
+        type: "TEST_NATIVE"
+      });
 
       status.textContent = response.message || "連線成功！";
     } catch (error) {
