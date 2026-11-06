@@ -30,10 +30,19 @@ async function sendDownloadAction(type, taskId) {
 }
 
 function updateTaskView(view, task) {
-  const { button, cancelButton, status, speed, progressBar } = view;
+  const {
+    button,
+    cancelButton,
+    openFileButton,
+    status,
+    speed,
+    progressBar
+  } = view;
 
   button.disabled = false;
   cancelButton.hidden = true;
+
+  openFileButton.hidden = task?.status !== "completed" || !task.filePath;
 
   const percent = Number.isFinite(task?.percent)
     ? Math.max(0, Math.min(100, task.percent))
@@ -92,7 +101,7 @@ function updateTaskView(view, task) {
       break;
 
     case "cancelled":
-      button.textContent = "Download";
+      button.textContent = "重新下載";
       status.textContent = "已取消";
       break;
 
@@ -363,14 +372,21 @@ async function refreshDownloads() {
   });
 
   const downloads = (response?.downloads || []).reverse();
-  const latestByUrl = new Map();
-
-  for (const [taskId, task] of downloads) {
-    latestByUrl.set(task.url, { ...task, taskId });
-  }
 
   for (const [url, view] of taskViews) {
-    const task = latestByUrl.get(url);
+    const selectedFormatId = view.quality.hidden
+      ? null
+      : view.quality.value;
+
+    const matched = downloads.find(([, task]) =>
+      task.url === url &&
+      (task.formatId ?? null) === selectedFormatId
+    );
+
+    const task = matched
+      ? { ...matched[1], taskId: matched[0] }
+      : null;
+
     view.taskId = task?.taskId || null;
     updateTaskView(view, task);
   }
@@ -505,7 +521,30 @@ async function loadVideos() {
     cancelButton.textContent = "取消";
     cancelButton.hidden = true;
 
-    actions.append(quality, button, cancelButton);
+    const openFileButton = document.createElement("button");
+    openFileButton.className = "open-file-button";
+    openFileButton.title = "開啟檔案位置";
+    openFileButton.setAttribute("aria-label", "開啟檔案位置");
+    openFileButton.hidden = true;
+
+    openFileButton.innerHTML = `
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
+      </svg>
+    `;
+
+    actions.append(quality, button, cancelButton, openFileButton);
 
     const progressTrack = document.createElement("div");
     progressTrack.className = "progress-track";
@@ -536,13 +575,46 @@ async function loadVideos() {
       taskId: null,
       button,
       cancelButton,
+      openFileButton,
       status,
       speed,
       progressBar,
+      quality,
       qualityReady: !needsQuality
     };
 
     taskViews.set(url, view);
+
+    openFileButton.addEventListener("click", async () => {
+      if (!view.taskId) return;
+
+      openFileButton.disabled = true;
+
+      try {
+        const task = await getTask(view.taskId);
+
+        if (task?.status !== "completed" || !task.filePath) {
+          throw new Error("找不到下載檔案路徑");
+        }
+
+        const result = await chrome.runtime.sendMessage({
+          type: "OPEN_FILE",
+          filePath: task.filePath
+        });
+
+        if (!result?.success) {
+          throw new Error(result?.message || "無法開啟檔案位置");
+        }
+      } catch (error) {
+        status.textContent = `開啟失敗：${error.message}`;
+      } finally {
+        openFileButton.disabled = false;
+      }
+    });
+
+    quality.addEventListener("change", () => {
+      refreshDownloads().catch(console.error);
+    });
 
     button.addEventListener("click", async () => {
       button.disabled = true;
@@ -553,19 +625,24 @@ async function loadVideos() {
       try {
         await metadataPromise;
 
-        if (!view.taskId ||
-            ["completed", "failed", "cancelled"].includes(
-              (await getTask(view.taskId))?.status
-            )) {
+        const currentTask = view.taskId
+          ? await getTask(view.taskId)
+          : null;
+
+        if (!currentTask ||
+            ["completed", "failed", "cancelled"].includes(currentTask.status)) {
           const result = await chrome.runtime.sendMessage({
-            type: "START_DOWNLOAD",
-            url,
-            title: videoMetadata?.title,
-            height: quality.hidden
-              ? videoMetadata?.height
-              : Number(quality.selectedOptions[0].textContent.replace("p", "")),
-            formatId: quality.hidden ? null : quality.value
-          });
+          type: "START_DOWNLOAD",
+          ...(currentTask?.status === "cancelled"
+            ? { taskId: view.taskId }
+            : {}),
+          url,
+          title: videoMetadata?.title,
+          height: quality.hidden
+            ? videoMetadata?.height
+            : Number(quality.selectedOptions[0].textContent.replace("p", "")),
+          formatId: quality.hidden ? null : quality.value
+        });
 
           if (!result?.success) {
             throw new Error(result?.message || "無法建立下載任務");
