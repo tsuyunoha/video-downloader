@@ -59,6 +59,39 @@ function createOpenFileButton() {
   return button;
 }
 
+function createVideoActions() {
+  const actions = document.createElement("div");
+  actions.className = "video-actions";
+
+  const quality = document.createElement("select");
+  quality.className = "video-quality";
+
+  const button = document.createElement("button");
+  button.className = "download-button";
+
+  const cancel = document.createElement("button");
+  cancel.className = "cancel-button";
+  cancel.textContent = "取消";
+
+  const openFile = createOpenFileButton();
+
+  actions.append(quality, button, cancel, openFile);
+
+  return { actions, quality, button, cancel, openFile };
+}
+
+function createVideoHeader() {
+  const header = document.createElement("div");
+  header.className = "video-header";
+
+  const title = document.createElement("div");
+  title.className = "video-title";
+
+  header.appendChild(title);
+
+  return { header, title };
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -218,43 +251,27 @@ function renderDownloadManager(downloads) {
         }
       });
 
-      const title = document.createElement("div");
-      title.className = "video-title";
+      const { header, title } = createVideoHeader();
 
       const status = document.createElement("div");
       status.className = "download-state";
 
       const { track, bar } = createProgressBar();
 
-      const actions = document.createElement("div");
-      actions.className = "video-actions";
-
-      const quality = document.createElement("select");
-      quality.className = "video-quality";
-
-      const button = document.createElement("button");
-      button.className = "download-button";
-
-      const cancel = document.createElement("button");
-      cancel.className = "cancel-button";
-      cancel.textContent = "取消";
-
-      const openFile = createOpenFileButton();
+      const { actions, quality, button, cancel, openFile } =
+        createVideoActions();
 
       const retry = document.createElement("button");
       retry.className = "download-button";
       retry.textContent = "重新下載";
       retry.hidden = true;
 
-      actions.append(quality, button, cancel, openFile, retry);
-
-      const header = document.createElement("div");
-      header.className = "video-header";
+      actions.appendChild(retry);
 
       const footer = document.createElement("div");
       footer.className = "video-footer";
 
-      header.append(title, remove);
+      header.appendChild(remove);
       footer.append(status);
 
       item.append(header, actions, track, footer);
@@ -538,11 +555,7 @@ async function loadVideos() {
     const item = document.createElement("div");
     item.className = "video";
 
-    const header = document.createElement("div");
-    header.className = "video-header";
-
-    const title = document.createElement("div");
-    title.className = "video-title";
+    const { header, title } = createVideoHeader();
 
     let filename = "未命名影片";
 
@@ -601,36 +614,29 @@ async function loadVideos() {
       }
     });
 
-    header.append(title, type, remove);
+    header.append(type, remove);
 
     const link = document.createElement("div");
     link.className = "url";
     link.textContent = url;
     link.title = url;
 
-    const actions = document.createElement("div");
-    actions.className = "video-actions";
+    const {
+      actions,
+      quality,
+      button,
+      cancel: cancelButton,
+      openFile: openFileButton
+    } = createVideoActions();
 
-    const quality = document.createElement("select");
-    quality.className = "video-quality";
     quality.hidden = true;
-
-    const button = document.createElement("button");
-    button.className = "download-button";
 
     const needsQuality = /\.m3u8(?:[?#]|$)/i.test(url);
 
     button.disabled = needsQuality;
     button.textContent = needsQuality ? "Loading..." : "Download";
 
-    const cancelButton = document.createElement("button");
-    cancelButton.className = "cancel-button";
-    cancelButton.textContent = "取消";
     cancelButton.hidden = true;
-
-    const openFileButton = createOpenFileButton();
-
-    actions.append(quality, button, cancelButton, openFileButton);
 
     const {
       track: progressTrack,
