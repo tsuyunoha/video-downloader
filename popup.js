@@ -16,6 +16,109 @@ function formatBytes(bytes) {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function getDownloadPercent(task) {
+  return Number.isFinite(task?.percent)
+    ? Math.max(0, Math.min(100, task.percent))
+    : null;
+}
+
+function getDownloadStatusLabel(status) {
+  const labels = {
+    starting: "正在建立下載任務...",
+    paused: "已暫停",
+    completed: "下載完成",
+    cancelled: "已取消"
+  };
+
+  return labels[status] ?? null;
+}
+
+function createProgressBar() {
+  const track = document.createElement("div");
+  track.className = "progress-track";
+
+  const bar = document.createElement("div");
+  bar.className = "progress-bar";
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "下載進度");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+
+  track.appendChild(bar);
+
+  return { track, bar };
+}
+
+function updateProgressBar(bar, percent) {
+  bar.style.width = `${percent ?? 0}%`;
+
+  if (percent !== null) {
+    bar.setAttribute("aria-valuenow", String(percent));
+  } else {
+    bar.removeAttribute("aria-valuenow");
+  }
+}
+
+function createOpenFileButton() {
+  const button = document.createElement("button");
+  button.className = "open-file-button";
+  button.title = "開啟檔案位置";
+  button.setAttribute("aria-label", "開啟檔案位置");
+  button.hidden = true;
+
+  button.innerHTML = `
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
+    </svg>
+  `;
+
+  return button;
+}
+
+function createVideoActions() {
+  const actions = document.createElement("div");
+  actions.className = "video-actions";
+
+  const quality = document.createElement("select");
+  quality.className = "video-quality";
+
+  const button = document.createElement("button");
+  button.className = "download-button";
+
+  const cancel = document.createElement("button");
+  cancel.className = "cancel-button";
+  cancel.textContent = "取消";
+
+  const openFile = createOpenFileButton();
+
+  actions.append(quality, button, cancel, openFile);
+
+  return { actions, quality, button, cancel, openFile };
+}
+
+function createVideoHeader() {
+  const header = document.createElement("div");
+  header.className = "video-header";
+
+  const title = document.createElement("div");
+  title.className = "video-title";
+
+  header.appendChild(title);
+
+  return { header, title };
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -44,17 +147,9 @@ function updateTaskView(view, task) {
 
   openFileButton.hidden = task?.status !== "completed" || !task.filePath;
 
-  const percent = Number.isFinite(task?.percent)
-    ? Math.max(0, Math.min(100, task.percent))
-    : null;
+  const percent = getDownloadPercent(task);
 
-  progressBar.style.width = `${percent ?? 0}%`;
-
-  if (percent !== null) {
-    progressBar.setAttribute("aria-valuenow", String(percent));
-  } else {
-    progressBar.removeAttribute("aria-valuenow");
-  }
+  updateProgressBar(progressBar, percent);
 
   speed.textContent = task?.speed != null
     ? `速度：${formatBytes(task.speed)}/s`
@@ -64,7 +159,7 @@ function updateTaskView(view, task) {
     case "starting":
       button.textContent = "Starting...";
       button.disabled = true;
-      status.textContent = "正在建立下載任務...";
+      status.textContent = getDownloadStatusLabel("starting");
       break;
 
     case "downloading": {
@@ -86,12 +181,12 @@ function updateTaskView(view, task) {
     case "paused":
       button.textContent = "繼續";
       cancelButton.hidden = false;
-      status.textContent = "已暫停";
+      status.textContent = getDownloadStatusLabel("paused");
       break;
 
     case "completed":
       button.textContent = "Download";
-      status.textContent = "下載完成";
+      status.textContent = getDownloadStatusLabel("completed");
       break;
 
     case "failed":
@@ -102,7 +197,7 @@ function updateTaskView(view, task) {
 
     case "cancelled":
       button.textContent = "重新下載";
-      status.textContent = "已取消";
+      status.textContent = getDownloadStatusLabel("cancelled");
       break;
 
   default:
@@ -175,69 +270,27 @@ function renderDownloadManager(downloads) {
         }
       });
 
-      const title = document.createElement("div");
-      title.className = "video-title";
+      const { header, title } = createVideoHeader();
 
       const status = document.createElement("div");
       status.className = "download-state";
 
-      const track = document.createElement("div");
-      track.className = "progress-track";
+      const { track, bar } = createProgressBar();
 
-      const bar = document.createElement("div");
-      bar.className = "progress-bar";
-      track.appendChild(bar);
-
-      const actions = document.createElement("div");
-      actions.className = "video-actions";
-
-      const quality = document.createElement("select");
-      quality.className = "video-quality";
-
-      const button = document.createElement("button");
-      button.className = "download-button";
-
-      const cancel = document.createElement("button");
-      cancel.className = "cancel-button";
-      cancel.textContent = "取消";
-
-      const openFile = document.createElement("button");
-      openFile.className = "open-file-button";
-      openFile.title = "開啟檔案位置";
-      openFile.setAttribute("aria-label", "開啟檔案位置");
-      openFile.hidden = true;
-
-      openFile.innerHTML = `
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
-        </svg>
-      `;
+      const { actions, quality, button, cancel, openFile } =
+        createVideoActions();
 
       const retry = document.createElement("button");
       retry.className = "download-button";
       retry.textContent = "重新下載";
       retry.hidden = true;
 
-      actions.append(quality, button, cancel, openFile, retry);
-
-      const header = document.createElement("div");
-      header.className = "video-header";
+      actions.appendChild(retry);
 
       const footer = document.createElement("div");
       footer.className = "video-footer";
 
-      header.append(title, remove);
+      header.appendChild(remove);
       footer.append(status);
 
       item.append(header, actions, track, footer);
@@ -399,23 +452,19 @@ function renderDownloadManager(downloads) {
       ? selectedTask.title
       : selectedTask.url.split("/").pop().split("?")[0];
 
-    const percent = Number.isFinite(selectedTask.percent)
-      ? Math.max(0, Math.min(100, selectedTask.percent))
-      : 0;
+    const percent = getDownloadPercent(selectedTask) ?? 0;
 
     const statusLabels = {
-      starting: "正在建立下載任務",
       downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
-      paused: "已暫停",
-      completed: "下載完成",
-      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
-      cancelled: "已取消"
+      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`
     };
 
     view.status.textContent =
-      statusLabels[selectedTask.status] || "未知狀態";
+      getDownloadStatusLabel(selectedTask.status) ??
+      statusLabels[selectedTask.status] ??
+      "未知狀態";
 
-    view.bar.style.width = `${percent}%`;
+    updateProgressBar(view.bar, getDownloadPercent(selectedTask));
 
     const controllable =
       selectedTask.status === "downloading" ||
@@ -521,11 +570,7 @@ async function loadVideos() {
     const item = document.createElement("div");
     item.className = "video";
 
-    const header = document.createElement("div");
-    header.className = "video-header";
-
-    const title = document.createElement("div");
-    title.className = "video-title";
+    const { header, title } = createVideoHeader();
 
     let filename = "未命名影片";
 
@@ -584,69 +629,34 @@ async function loadVideos() {
       }
     });
 
-    header.append(title, type, remove);
+    header.append(type, remove);
 
     const link = document.createElement("div");
     link.className = "url";
     link.textContent = url;
     link.title = url;
 
-    const actions = document.createElement("div");
-    actions.className = "video-actions";
+    const {
+      actions,
+      quality,
+      button,
+      cancel: cancelButton,
+      openFile: openFileButton
+    } = createVideoActions();
 
-    const quality = document.createElement("select");
-    quality.className = "video-quality";
     quality.hidden = true;
-
-    const button = document.createElement("button");
-    button.className = "download-button";
 
     const needsQuality = /\.m3u8(?:[?#]|$)/i.test(url);
 
     button.disabled = needsQuality;
     button.textContent = needsQuality ? "Loading..." : "Download";
 
-    const cancelButton = document.createElement("button");
-    cancelButton.className = "cancel-button";
-    cancelButton.textContent = "取消";
     cancelButton.hidden = true;
 
-    const openFileButton = document.createElement("button");
-    openFileButton.className = "open-file-button";
-    openFileButton.title = "開啟檔案位置";
-    openFileButton.setAttribute("aria-label", "開啟檔案位置");
-    openFileButton.hidden = true;
-
-    openFileButton.innerHTML = `
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
-      </svg>
-    `;
-
-    actions.append(quality, button, cancelButton, openFileButton);
-
-    const progressTrack = document.createElement("div");
-    progressTrack.className = "progress-track";
-
-    const progressBar = document.createElement("div");
-    progressBar.className = "progress-bar";
-    progressBar.setAttribute("role", "progressbar");
-    progressBar.setAttribute("aria-label", "下載進度");
-    progressBar.setAttribute("aria-valuemin", "0");
-    progressBar.setAttribute("aria-valuemax", "100");
-
-    progressTrack.appendChild(progressBar);
+    const {
+      track: progressTrack,
+      bar: progressBar
+    } = createProgressBar();
 
     const footer = document.createElement("div");
     footer.className = "video-footer";
@@ -663,6 +673,7 @@ async function loadVideos() {
 
     const view = {
       taskId: null,
+      title,
       button,
       cancelButton,
       openFileButton,
@@ -828,9 +839,9 @@ async function loadVideos() {
       const { title } = result.metadata;
 
       if (title) {
-        container.querySelectorAll(".video-title").forEach((element) => {
-          element.textContent = title;
-        });
+        for (const view of taskViews.values()) {
+          view.title.textContent = title;
+        }
       }
     }).catch(console.error);
   }
