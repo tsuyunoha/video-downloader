@@ -663,6 +663,7 @@ async function loadVideos() {
 
     const view = {
       taskId: null,
+      title,
       button,
       cancelButton,
       openFileButton,
@@ -828,9 +829,9 @@ async function loadVideos() {
       const { title } = result.metadata;
 
       if (title) {
-        container.querySelectorAll(".video-title").forEach((element) => {
-          element.textContent = title;
-        });
+        for (const view of taskViews.values()) {
+          view.title.textContent = title;
+        }
       }
     }).catch(console.error);
   }
