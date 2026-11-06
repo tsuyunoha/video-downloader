@@ -84,11 +84,29 @@ def get_metadata(url):
 
         info = json.loads(result.stdout)
 
+        formats = []
+
+        for fmt in info.get("formats") or []:
+            height = fmt.get("height")
+            format_id = fmt.get("format_id")
+
+            if not isinstance(height, int) or not format_id:
+                continue
+
+            formats.append({
+                "format_id": format_id,
+                "height": height,
+                "width": fmt.get("width")
+            })
+
+        formats.sort(key=lambda fmt: fmt["height"], reverse=True)
+
         metadata = {
             "title": info.get("title"),
             "width": info.get("width"),
             "height": info.get("height"),
-            "resolution": info.get("resolution")
+            "resolution": info.get("resolution"),
+            "formats": formats
         }
 
         return True, "取得影片資訊成功", metadata
