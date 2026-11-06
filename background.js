@@ -93,7 +93,8 @@ function connectHost() {
     if (
       message.type !== "DOWNLOAD_STARTED" &&
       message.type !== "DOWNLOAD_CONTROL" &&
-      message.type !== "PONG"
+      message.type !== "PONG" &&
+      message.type !== "METADATA_RESULT"
     ) {
       return;
     }
@@ -142,7 +143,8 @@ chrome.runtime.onMessage.addListener(
       message.type !== "GET_DOWNLOADS" &&
       message.type !== "PAUSE_DOWNLOAD" &&
       message.type !== "RESUME_DOWNLOAD" &&
-      message.type !== "CANCEL_DOWNLOAD"
+      message.type !== "CANCEL_DOWNLOAD" &&
+      message.type !== "GET_METADATA"
     ) {
       return false;
     }
@@ -171,14 +173,17 @@ chrome.runtime.onMessage.addListener(
       START_DOWNLOAD: "DOWNLOAD",
       PAUSE_DOWNLOAD: "PAUSE",
       RESUME_DOWNLOAD: "RESUME",
-      CANCEL_DOWNLOAD: "CANCEL"
+      CANCEL_DOWNLOAD: "CANCEL",
+      GET_METADATA: "GET_METADATA"
     };
 
     connectHost().postMessage({
       type: nativeTypes[message.type],
       requestId,
       taskId: message.taskId,
-      url: message.url
+      url: message.url,
+      title: message.title,
+      height: message.height
     });
 
     return true;

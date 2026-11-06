@@ -123,6 +123,8 @@ async function refreshDownloads() {
 async function loadVideos() {
   const container = document.getElementById("videos");
 
+  let videoMetadata = null;
+
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true
@@ -160,13 +162,17 @@ async function loadVideos() {
     const title = document.createElement("div");
     title.className = "video-title";
 
+    let filename = "未命名影片";
+
     try {
-      title.textContent =
+      filename =
         decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
-        "未命名影片";
+        filename;
     } catch {
-      title.textContent = "未命名影片";
+      // 保留預設名稱
     }
+
+    title.textContent = filename;
 
     title.title = url;
 
@@ -246,7 +252,9 @@ async function loadVideos() {
             )) {
           const result = await chrome.runtime.sendMessage({
             type: "START_DOWNLOAD",
-            url
+            url,
+            title: videoMetadata?.title,
+            height: videoMetadata?.height
           });
 
           if (!result?.success) {
@@ -293,6 +301,30 @@ async function loadVideos() {
   });
 
   await refreshDownloads();
+
+  if (videos.length > 0 && tab.url) {
+    chrome.runtime.sendMessage({
+      type: "GET_METADATA",
+      url: tab.url
+    }).then((result) => {
+      console.log("[Video Metadata]", result);
+
+      if (!result?.success || !result.metadata) return;
+
+      videoMetadata = result.metadata;
+
+      const { title, height } = result.metadata;
+      if (!title) return;
+
+      const displayName = height
+        ? `${title} [${height}p]`
+        : title;
+
+      container.querySelectorAll(".video-title").forEach((element) => {
+        element.textContent = displayName;
+      });
+    }).catch(console.error);
+  }
 }
 
 async function getTask(taskId) {

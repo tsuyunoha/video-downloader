@@ -55,15 +55,67 @@ def parse_progress(line):
         "eta": number(eta)
     }
 
+def get_metadata(url):
+    if urlparse(url).scheme not in ("http", "https"):
+        return False, "無效的影片網址", None
+
+    command = [
+        YT_DLP,
+        "--dump-single-json",
+        "--skip-download",
+        "--no-playlist",
+        "--",
+        url
+    ]
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW
+        )
+
+        if result.returncode != 0:
+            return False, result.stderr.strip()[-500:], None
+
+        info = json.loads(result.stdout)
+
+        metadata = {
+            "title": info.get("title"),
+            "width": info.get("width"),
+            "height": info.get("height"),
+            "resolution": info.get("resolution")
+        }
+
+        return True, "取得影片資訊成功", metadata
+
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        return False, str(error), None
+
 def download_in_background(task_id):
     with tasks_lock:
         task = tasks[task_id]
         url = task["url"]
+        title = task["title"]
+        height = task["height"]
+
+    output_format = OUTPUT_FORMAT
+
+    if isinstance(title, str) and title.strip():
+        filename = title.strip()
+
+        if isinstance(height, int) and height > 0:
+            filename += f" [{height}p]"
+
+        output_format = filename.replace("%", "%%") + ".%(ext)s"
 
     command = [
         YT_DLP,
         "-P", str(DOWNLOAD_DIR),
-        "-o", OUTPUT_FORMAT,
+        "-o", output_format,
         "--newline",
         "--progress",
         "--progress-template",
@@ -163,7 +215,7 @@ def stop_process(process):
         creationflags=subprocess.CREATE_NO_WINDOW
     )
 
-def start_task(task_id, url):
+def start_task(task_id, url, title=None, height=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址"
 
@@ -173,6 +225,8 @@ def start_task(task_id, url):
 
         tasks[task_id] = {
             "url": url,
+            "title": title,
+            "height": height,
             "status": "downloading",
             "process": None,
             "thread": None
@@ -259,9 +313,27 @@ def main():
                 "message": "Python 連線成功！"
             })
 
+        elif message_type == "GET_METADATA":
+            success, text, metadata = get_metadata(
+                message.get("url", "")
+            )
+
+            send_message({
+                "type": "METADATA_RESULT",
+                "requestId": request_id,
+                "success": success,
+                "message": text,
+                "metadata": metadata
+            })
+
         elif message_type == "DOWNLOAD":
             task_id = request_id
-            success, text = start_task(task_id, message.get("url", ""))
+            success, text = start_task(
+                task_id,
+                message.get("url", ""),
+                message.get("title"),
+                message.get("height")
+            )
 
             send_message({
                 "type": "DOWNLOAD_STARTED",
