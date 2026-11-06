@@ -96,9 +96,14 @@ function updateTaskView(view, task) {
       status.textContent = "已取消";
       break;
 
-    default:
-      button.textContent = "Download";
-      status.textContent = "尚未下載";
+  default:
+    button.textContent = "Download";
+    status.textContent = "尚未下載";
+  }
+
+  if (!view.qualityReady && !task?.status) {
+    button.disabled = true;
+    button.textContent = view.qualityFailed ? "Unavailable" : "Loading...";
   }
 }
 
@@ -489,7 +494,11 @@ async function loadVideos() {
 
     const button = document.createElement("button");
     button.className = "download-button";
-    button.textContent = "Download";
+
+    const needsQuality = /\.m3u8(?:[?#]|$)/i.test(url);
+
+    button.disabled = needsQuality;
+    button.textContent = needsQuality ? "Loading..." : "Download";
 
     const cancelButton = document.createElement("button");
     cancelButton.className = "cancel-button";
@@ -529,7 +538,8 @@ async function loadVideos() {
       cancelButton,
       status,
       speed,
-      progressBar
+      progressBar,
+      qualityReady: !needsQuality
     };
 
     taskViews.set(url, view);
@@ -604,11 +614,13 @@ async function loadVideos() {
         type: "GET_METADATA",
         url
       }).then((result) => {
-        if (!result?.success || !result.metadata) return;
+        if (!result?.success || !result.metadata?.formats?.length) {
+          view.qualityFailed = true;
+          button.textContent = "Unavailable";
+          return;
+        }
 
-        const formats = result.metadata.formats || [];
-
-        if (formats.length === 0) return;
+        const formats = result.metadata.formats;
 
         quality.replaceChildren();
 
@@ -623,7 +635,15 @@ async function loadVideos() {
 
         quality.selectedIndex = 0;
         quality.hidden = false;
-      }).catch(console.error);
+
+        view.qualityReady = true;
+        button.disabled = false;
+        button.textContent = "Download";
+      }).catch((error) => {
+        console.error(error);
+        view.qualityFailed = true;
+        button.textContent = "Unavailable";
+      });
     }
   });
 
@@ -634,8 +654,6 @@ async function loadVideos() {
       type: "GET_METADATA",
       url: tab.url
     }).then((result) => {
-      console.log("[Video Metadata]", result);
-
       if (!result?.success || !result.metadata) return;
 
       videoMetadata = result.metadata;
