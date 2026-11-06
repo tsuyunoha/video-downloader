@@ -230,7 +230,15 @@ def start_task(task_id, url, title=None, height=None):
 
     with tasks_lock:
         if task_id in tasks:
-            return False, "任務已存在"
+            old_task = tasks[task_id]
+
+            if old_task["status"] != "cancelled":
+                return False, "任務已存在"
+
+            old_thread = old_task["thread"]
+
+            if old_thread and old_thread.is_alive():
+                return False, "上一個下載任務尚未結束"
 
         tasks[task_id] = {
             "url": url,

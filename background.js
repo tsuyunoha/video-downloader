@@ -195,16 +195,37 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
-    const requestId = crypto.randomUUID();
+    const requestId =
+      message.type === "START_DOWNLOAD" && message.taskId
+        ? message.taskId
+        : crypto.randomUUID();
 
     if (message.type === "START_DOWNLOAD") {
+      const oldTask = downloads.get(requestId);
+
+      if (message.taskId && oldTask?.status !== "cancelled") {
+        sendResponse({
+          success: false,
+          message: "只有已取消的任務可以重新下載"
+        });
+        return false;
+      }
+
       downloads.set(requestId, {
         url: message.url,
         title: message.title,
         height: message.height,
         status: "starting",
-        message: "正在建立下載任務..."
+        message: "正在建立下載任務...",
+        percent: 0,
+        downloaded: 0,
+        total: null,
+        speed: null,
+        eta: null,
+        filePath: null
       });
+
+      saveDownloadHistory().catch(console.error);
     }
 
     pendingRequests.set(requestId, sendResponse);

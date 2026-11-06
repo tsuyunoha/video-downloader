@@ -152,11 +152,16 @@ function renderDownloadManager(downloads) {
       openFile.title = "開啟檔案位置";
       openFile.hidden = true;
 
-      actions.append(button, cancel, openFile);
+      const retry = document.createElement("button");
+      retry.className = "download-button";
+      retry.textContent = "重新下載";
+      retry.hidden = true;
+
+      actions.append(button, cancel, openFile, retry);
       item.append(title, status, track, actions);
       container.appendChild(item);
 
-      view = { item, title, status, bar, button, cancel, openFile };
+      view = { item, title, status, bar, button, cancel, openFile, retry };
       downloadViews.set(taskId, view);
 
       button.addEventListener("click", async () => {
@@ -217,6 +222,36 @@ function renderDownloadManager(downloads) {
           openFile.disabled = false;
         }
       });
+
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+
+        try {
+          const task = await getTask(taskId);
+
+          if (task?.status !== "cancelled" || !task.url) {
+            throw new Error("此任務無法重新下載");
+          }
+
+          const result = await chrome.runtime.sendMessage({
+            type: "START_DOWNLOAD",
+            taskId,
+            url: task.url,
+            title: task.title,
+            height: task.height
+          });
+
+          if (!result?.success) {
+            throw new Error(result?.message || "無法重新下載");
+          }
+
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `重新下載失敗：${error.message}`;
+        } finally {
+          retry.disabled = false;
+        }
+      });
     }
 
     view.title.textContent = task.title
@@ -248,6 +283,8 @@ function renderDownloadManager(downloads) {
     view.cancel.hidden = !controllable;
     view.openFile.hidden =
       task.status !== "completed" || !task.filePath;
+
+    view.retry.hidden = task.status !== "cancelled";
 
     view.button.textContent =
       task.status === "paused" ? "繼續" : "暫停";
