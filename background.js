@@ -1,10 +1,13 @@
 const videos = new Map();
+const dismissedVideos = new Map();
 
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.tabId < 0) return;
 
     const url = details.url;
+
+    if (dismissedVideos.get(details.tabId)?.has(url)) return;
 
     if (!/\.(m3u8|mp4)(?:[?#]|$)/i.test(url)) return;
 
@@ -22,11 +25,13 @@ chrome.webRequest.onBeforeRequest.addListener(
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   videos.delete(tabId);
+  dismissedVideos.delete(tabId);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") {
     videos.delete(tabId);
+    dismissedVideos.delete(tabId);
   }
 });
 
@@ -175,6 +180,47 @@ chrome.runtime.onMessage.addListener(
         videos: videos.get(message.tabId) || []
       });
       return false;
+    }
+
+    if (message.type === "REMOVE_VIDEO") {
+      const tabVideos = videos.get(message.tabId) || [];
+      const dismissed = dismissedVideos.get(message.tabId) || new Set();
+
+      dismissed.add(message.url);
+      dismissedVideos.set(message.tabId, dismissed);
+
+      videos.set(
+        message.tabId,
+        tabVideos.filter((url) => url !== message.url)
+      );
+
+      sendResponse({ success: true });
+      return false;
+    }
+
+    if (message.type === "REMOVE_DOWNLOAD") {
+      const task = downloads.get(message.taskId);
+
+      if (!task || !["completed", "failed", "cancelled"].includes(task.status)) {
+        sendResponse({
+          success: false,
+          message: "只能移除已結束的下載任務"
+        });
+        return false;
+      }
+
+      downloads.delete(message.taskId);
+
+      saveDownloadHistory().then(() => {
+        sendResponse({ success: true });
+      }).catch((error) => {
+        sendResponse({
+          success: false,
+          message: error.message
+        });
+      });
+
+      return true;
     }
 
     if (

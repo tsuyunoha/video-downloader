@@ -123,6 +123,33 @@ function renderDownloadManager(downloads) {
       const item = document.createElement("div");
       item.className = "download-task";
 
+      const remove = document.createElement("button");
+      remove.className = "remove-download-button";
+      remove.textContent = "×";
+      remove.title = "移除下載紀錄";
+      remove.setAttribute("aria-label", "移除下載紀錄");
+      remove.hidden = true;
+
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+
+        try {
+          const result = await chrome.runtime.sendMessage({
+            type: "REMOVE_DOWNLOAD",
+            taskId
+          });
+
+          if (!result?.success) {
+            throw new Error(result?.message || "移除失敗");
+          }
+
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `移除失敗：${error.message}`;
+          remove.disabled = false;
+        }
+      });
+
       const title = document.createElement("div");
       title.className = "download-task-title";
 
@@ -175,10 +202,10 @@ function renderDownloadManager(downloads) {
       retry.hidden = true;
 
       actions.append(button, cancel, openFile, retry);
-      item.append(title, status, track, actions);
+      item.append(title, status, track, actions, remove);
       container.appendChild(item);
 
-      view = { item, title, status, bar, button, cancel, openFile, retry };
+      view = { item, title, status, bar, button, cancel, openFile, retry, remove };
       downloadViews.set(taskId, view);
 
       button.addEventListener("click", async () => {
@@ -303,8 +330,13 @@ function renderDownloadManager(downloads) {
 
     view.retry.hidden = task.status !== "cancelled";
 
+    view.remove.hidden =
+      !["completed", "failed", "cancelled"].includes(task.status);
+
     view.button.textContent =
       task.status === "paused" ? "繼續" : "暫停";
+
+    container.appendChild(view.item);
   }
 
   for (const [taskId, view] of downloadViews) {
@@ -324,7 +356,7 @@ async function refreshDownloads() {
     type: "GET_DOWNLOADS"
   });
 
-  const downloads = response?.downloads || [];
+  const downloads = (response?.downloads || []).reverse();
   const latestByUrl = new Map();
 
   for (const [taskId, task] of downloads) {
@@ -402,7 +434,44 @@ async function loadVideos() {
       ? "M3U8"
       : "MP4";
 
-    header.append(title, type);
+    const remove = document.createElement("button");
+    remove.className = "remove-video-button";
+    remove.textContent = "×";
+    remove.title = "移除影片";
+    remove.setAttribute("aria-label", "移除影片");
+
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+
+      try {
+        const result = await chrome.runtime.sendMessage({
+          type: "REMOVE_VIDEO",
+          tabId: tab.id,
+          url
+        });
+
+        if (!result?.success) {
+          throw new Error("移除影片失敗");
+        }
+
+        item.remove();
+        taskViews.delete(url);
+
+        const count = container.querySelectorAll(".video").length;
+
+        document.getElementById("videoCount").textContent =
+          `${count} 個影片`;
+
+        if (count === 0) {
+          container.textContent = "尚未偵測到影片，請先播放影片";
+        }
+      } catch (error) {
+        console.error(error);
+        remove.disabled = false;
+      }
+    });
+
+    header.append(title, type, remove);
 
     const link = document.createElement("div");
     link.className = "url";

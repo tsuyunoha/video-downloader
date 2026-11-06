@@ -233,6 +233,34 @@
     .download-task-actions button[hidden] {
       display: none;
     }
+
+    .video,
+    .download-task {
+      position: relative;
+    }
+
+    .remove-video-button,
+    .remove-download-button {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      padding: 2px 5px;
+      border: none;
+      background: transparent;
+      color: #888;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .remove-video-button:hover,
+    .remove-download-button:hover {
+      color: #e55;
+    }
+
+    .remove-download-button[hidden] {
+      display: none;
+    }
   </style>
 </head>
 <body>
