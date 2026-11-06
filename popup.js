@@ -146,11 +146,17 @@ function renderDownloadManager(downloads) {
       cancel.className = "cancel-button";
       cancel.textContent = "取消";
 
-      actions.append(button, cancel);
+      const openFile = document.createElement("button");
+      openFile.className = "open-file-button";
+      openFile.textContent = "📂";
+      openFile.title = "開啟檔案位置";
+      openFile.hidden = true;
+
+      actions.append(button, cancel, openFile);
       item.append(title, status, track, actions);
       container.appendChild(item);
 
-      view = { item, title, status, bar, button, cancel };
+      view = { item, title, status, bar, button, cancel, openFile };
       downloadViews.set(taskId, view);
 
       button.addEventListener("click", async () => {
@@ -186,6 +192,31 @@ function renderDownloadManager(downloads) {
           cancel.disabled = false;
         }
       });
+
+      openFile.addEventListener("click", async () => {
+        openFile.disabled = true;
+
+        try {
+          const task = await getTask(taskId);
+
+          if (task?.status !== "completed" || !task.filePath) {
+            throw new Error("找不到下載檔案路徑");
+          }
+
+          const response = await chrome.runtime.sendMessage({
+            type: "OPEN_FILE",
+            filePath: task.filePath
+          });
+
+          if (!response?.success) {
+            throw new Error(response?.message || "無法開啟檔案");
+          }
+        } catch (error) {
+          status.textContent = `開啟失敗：${error.message}`;
+        } finally {
+          openFile.disabled = false;
+        }
+      });
     }
 
     view.title.textContent = task.title
@@ -215,6 +246,8 @@ function renderDownloadManager(downloads) {
 
     view.button.hidden = !controllable;
     view.cancel.hidden = !controllable;
+    view.openFile.hidden =
+      task.status !== "completed" || !task.filePath;
 
     view.button.textContent =
       task.status === "paused" ? "繼續" : "暫停";

@@ -3,6 +3,7 @@ import struct
 import subprocess
 import sys
 import threading
+import ctypes
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -117,6 +118,7 @@ def download_in_background(task_id):
         "-P", str(DOWNLOAD_DIR),
         "-o", output_format,
         "--newline",
+        "--print", "after_move:FILEPATH:%(filepath)s",
         "--progress",
         "--progress-template",
         "download:PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s",
@@ -145,9 +147,15 @@ def download_in_background(task_id):
             stop_process(process)
 
         output_lines = []
+        file_path = None
 
         for line in process.stdout:
             line = line.strip()
+
+            if line.startswith("FILEPATH:"):
+                file_path = line.removeprefix("FILEPATH:")
+                continue
+
             output_lines.append(line)
 
             if len(output_lines) > 100:
@@ -183,6 +191,7 @@ def download_in_background(task_id):
             "type": "DOWNLOAD_COMPLETE",
             "taskId": task_id,
             "success": success,
+            "filePath": file_path if success else None,
             "message": (
                 "影片下載完成！"
                 if success
@@ -296,6 +305,59 @@ def control_task(task_id, action):
     new_thread.start()
     return True, "已繼續下載", "downloading"
 
+def open_file(file_path):
+    if not file_path:
+        return False, "沒有檔案路徑"
+
+    path = Path(file_path).resolve()
+
+    if not path.is_file():
+        return False, "找不到檔案，可能已被移動或刪除"
+
+    shell32 = ctypes.windll.shell32
+    ole32 = ctypes.windll.ole32
+
+    ole32.CoInitialize.restype = ctypes.c_long
+    ole32.CoUninitialize.argtypes = []
+
+    shell32.ILCreateFromPathW.argtypes = [ctypes.c_wchar_p]
+    shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+
+    shell32.SHOpenFolderAndSelectItems.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_void_p,
+        ctypes.c_uint
+    ]
+    shell32.SHOpenFolderAndSelectItems.restype = ctypes.c_long
+
+    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+
+    result = ole32.CoInitialize(None)
+
+    if result not in (0, 1):
+        return False, f"COM 初始化失敗：{result}"
+
+    try:
+        pidl = shell32.ILCreateFromPathW(str(path))
+
+        if not pidl:
+            return False, "無法取得檔案位置"
+
+        try:
+            result = shell32.SHOpenFolderAndSelectItems(
+                pidl, 0, None, 0
+            )
+
+            if result != 0:
+                return False, f"無法選取檔案：{result}"
+
+            return True, "已開啟並選取檔案"
+        finally:
+            ole32.CoTaskMemFree(pidl)
+    finally:
+        ole32.CoUninitialize()
+
 def main():
     while True:
         message = read_message()
@@ -324,6 +386,18 @@ def main():
                 "success": success,
                 "message": text,
                 "metadata": metadata
+            })
+
+        elif message_type == "OPEN_FILE":
+            success, text = open_file(
+                message.get("filePath")
+            )
+
+            send_message({
+                "type": "OPEN_FILE_RESULT",
+                "requestId": request_id,
+                "success": success,
+                "message": text
             })
 
         elif message_type == "DOWNLOAD":
