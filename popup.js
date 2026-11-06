@@ -16,6 +16,23 @@ function formatBytes(bytes) {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function getDownloadPercent(task) {
+  return Number.isFinite(task?.percent)
+    ? Math.max(0, Math.min(100, task.percent))
+    : null;
+}
+
+function getDownloadStatusLabel(status) {
+  const labels = {
+    starting: "正在建立下載任務...",
+    paused: "已暫停",
+    completed: "下載完成",
+    cancelled: "已取消"
+  };
+
+  return labels[status] ?? null;
+}
+
 function createProgressBar() {
   const track = document.createElement("div");
   track.className = "progress-track";
@@ -120,9 +137,7 @@ function updateTaskView(view, task) {
 
   openFileButton.hidden = task?.status !== "completed" || !task.filePath;
 
-  const percent = Number.isFinite(task?.percent)
-    ? Math.max(0, Math.min(100, task.percent))
-    : null;
+  const percent = getDownloadPercent(task);
 
   progressBar.style.width = `${percent ?? 0}%`;
 
@@ -140,7 +155,7 @@ function updateTaskView(view, task) {
     case "starting":
       button.textContent = "Starting...";
       button.disabled = true;
-      status.textContent = "正在建立下載任務...";
+      status.textContent = getDownloadStatusLabel("starting");
       break;
 
     case "downloading": {
@@ -162,12 +177,12 @@ function updateTaskView(view, task) {
     case "paused":
       button.textContent = "繼續";
       cancelButton.hidden = false;
-      status.textContent = "已暫停";
+      status.textContent = getDownloadStatusLabel("paused");
       break;
 
     case "completed":
       button.textContent = "Download";
-      status.textContent = "下載完成";
+      status.textContent = getDownloadStatusLabel("completed");
       break;
 
     case "failed":
@@ -178,7 +193,7 @@ function updateTaskView(view, task) {
 
     case "cancelled":
       button.textContent = "重新下載";
-      status.textContent = "已取消";
+      status.textContent = getDownloadStatusLabel("cancelled");
       break;
 
   default:
@@ -433,21 +448,17 @@ function renderDownloadManager(downloads) {
       ? selectedTask.title
       : selectedTask.url.split("/").pop().split("?")[0];
 
-    const percent = Number.isFinite(selectedTask.percent)
-      ? Math.max(0, Math.min(100, selectedTask.percent))
-      : 0;
+    const percent = getDownloadPercent(selectedTask) ?? 0;
 
     const statusLabels = {
-      starting: "正在建立下載任務",
       downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
-      paused: "已暫停",
-      completed: "下載完成",
-      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
-      cancelled: "已取消"
+      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`
     };
 
     view.status.textContent =
-      statusLabels[selectedTask.status] || "未知狀態";
+      getDownloadStatusLabel(selectedTask.status) ??
+      statusLabels[selectedTask.status] ??
+      "未知狀態";
 
     view.bar.style.width = `${percent}%`;
 
