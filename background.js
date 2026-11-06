@@ -1,6 +1,14 @@
 const videos = new Map();
 const dismissedVideos = new Map();
 
+function getVideoGroupKey(url) {
+  const match = url.match(
+    /^(.*\/)(?:_TPL_|\d+p)\.av1\.mp4\.m3u8(?:[?#]|$)/i
+  );
+
+  return match ? match[1] : url;
+}
+
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.tabId < 0) return;
@@ -16,11 +24,26 @@ chrome.webRequest.onBeforeRequest.addListener(
     if (/\/init-[^/]+\.mp4(?:[?#]|$)/i.test(url)) return;
 
     const tabVideos = videos.get(details.tabId) || [];
+    const groupKey = getVideoGroupKey(url);
 
-    if (!tabVideos.includes(url)) {
+    const existingIndex = tabVideos.findIndex(
+      (videoUrl) => getVideoGroupKey(videoUrl) === groupKey
+    );
+
+    if (existingIndex === -1) {
       tabVideos.unshift(url);
-      videos.set(details.tabId, tabVideos);
+    } else {
+      const existingUrl = tabVideos[existingIndex];
+
+      if (
+        url.includes("/_TPL_.") &&
+        !existingUrl.includes("/_TPL_.")
+      ) {
+        tabVideos[existingIndex] = url;
+      }
     }
+
+    videos.set(details.tabId, tabVideos);
   },
   { urls: ["<all_urls>"] }
 );
