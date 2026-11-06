@@ -87,8 +87,18 @@ function connectHost() {
       const task = downloads.get(message.taskId ?? requestId);
 
       if (task) {
-        task.status = message.success ? "downloading" : "failed";
+        task.status = message.success
+          ? "downloading"
+          : task.retrying
+            ? "cancelled"
+            : "failed";
+
         task.message = message.message;
+        delete task.retrying;
+
+        if (!message.success) {
+          saveDownloadHistory().catch(console.error);
+        }
       }
     }
 
@@ -222,7 +232,8 @@ chrome.runtime.onMessage.addListener(
         total: null,
         speed: null,
         eta: null,
-        filePath: null
+        filePath: null,
+        retrying: Boolean(message.taskId)
       });
 
       saveDownloadHistory().catch(console.error);
