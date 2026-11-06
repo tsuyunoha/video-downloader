@@ -117,7 +117,7 @@ function updateTaskView(view, task) {
 }
 
 function renderDownloadManager(downloads) {
-  const container = document.getElementById("downloadList");
+  const container = document.getElementById("videos");
 
   document.getElementById("downloadCount").textContent =
     `${downloads.length} 個任務`;
@@ -130,10 +130,6 @@ function renderDownloadManager(downloads) {
     let view = downloadViews.get(taskId);
 
     if (!view) {
-      if (downloadViews.size === 0) {
-        container.replaceChildren();
-      }
-
       const item = document.createElement("div");
       item.className = "download-task";
 
@@ -360,10 +356,6 @@ function renderDownloadManager(downloads) {
       downloadViews.delete(taskId);
     }
   }
-
-  if (downloads.length === 0) {
-    container.textContent = "尚無下載任務";
-  }
 }
 
 async function refreshDownloads() {
@@ -391,7 +383,19 @@ async function refreshDownloads() {
     updateTaskView(view, task);
   }
 
-  renderDownloadManager(downloads);
+  const visibleVideoUrls = new Set(taskViews.keys());
+
+  const remainingDownloads = downloads.filter(
+    ([, task]) => !visibleVideoUrls.has(task.url)
+  );
+
+  renderDownloadManager(remainingDownloads);
+
+  const container = document.getElementById("videos");
+
+  if (container.children.length === 0) {
+    container.textContent = "尚未偵測到影片，也沒有下載任務";
+  }
 }
 
 async function loadVideos() {
@@ -423,8 +427,7 @@ async function loadVideos() {
   container.replaceChildren();
 
   if (videos.length === 0) {
-    container.textContent = "尚未偵測到影片，請先播放影片";
-    return;
+    container.textContent = "";
   }
 
   videos.forEach((url) => {

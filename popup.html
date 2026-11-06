@@ -39,7 +39,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 440px;
+      max-height: 600px;
       overflow-y: auto;
     }
 
@@ -276,13 +276,8 @@
 
   <div id="videos">正在檢查影片...</div>
 
-  <section class="download-manager">
-    <div class="download-manager-header">
-      <h2>下載管理</h2>
-      <span id="downloadCount">0 個任務</span>
-    </div>
-    <div id="downloadList">尚無下載任務</div>
-  </section>
+  <div id="downloadList" hidden></div>
+  <span id="downloadCount" hidden></span>
 
   <div class="connection">
     <button id="testConnection">測試連線</button>
