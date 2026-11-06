@@ -1,4 +1,5 @@
 const taskViews = new Map();
+const downloadViews = new Map();
 
 function formatBytes(bytes) {
   if (bytes == null || !Number.isFinite(bytes)) return "未知";
@@ -101,31 +102,95 @@ function updateTaskView(view, task) {
   }
 }
 
-async function renderDownloadManager(downloads) {
+function renderDownloadManager(downloads) {
   const container = document.getElementById("downloadList");
 
   document.getElementById("downloadCount").textContent =
     `${downloads.length} 個任務`;
 
-  container.replaceChildren();
-
-  if (downloads.length === 0) {
-    container.textContent = "尚無下載任務";
-    return;
-  }
+  const activeIds = new Set();
 
   for (const [taskId, task] of downloads) {
-    const item = document.createElement("div");
-    item.className = "download-task";
+    activeIds.add(taskId);
 
-    const title = document.createElement("div");
-    title.className = "download-task-title";
-    title.textContent = task.title
+    let view = downloadViews.get(taskId);
+
+    if (!view) {
+      if (downloadViews.size === 0) {
+        container.replaceChildren();
+      }
+
+      const item = document.createElement("div");
+      item.className = "download-task";
+
+      const title = document.createElement("div");
+      title.className = "download-task-title";
+
+      const status = document.createElement("div");
+      status.className = "download-task-status";
+
+      const track = document.createElement("div");
+      track.className = "progress-track";
+
+      const bar = document.createElement("div");
+      bar.className = "progress-bar";
+      track.appendChild(bar);
+
+      const actions = document.createElement("div");
+      actions.className = "download-task-actions";
+
+      const button = document.createElement("button");
+      button.className = "download-button";
+
+      const cancel = document.createElement("button");
+      cancel.className = "cancel-button";
+      cancel.textContent = "取消";
+
+      actions.append(button, cancel);
+      item.append(title, status, track, actions);
+      container.appendChild(item);
+
+      view = { item, title, status, bar, button, cancel };
+      downloadViews.set(taskId, view);
+
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+
+        try {
+          const currentTask = await getTask(taskId);
+
+          await sendDownloadAction(
+            currentTask?.status === "paused"
+              ? "RESUME_DOWNLOAD"
+              : "PAUSE_DOWNLOAD",
+            taskId
+          );
+
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `操作失敗：${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+
+        try {
+          await sendDownloadAction("CANCEL_DOWNLOAD", taskId);
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `取消失敗：${error.message}`;
+        } finally {
+          cancel.disabled = false;
+        }
+      });
+    }
+
+    view.title.textContent = task.title
       ? `${task.title}${task.height ? ` [${task.height}p]` : ""}`
       : task.url.split("/").pop().split("?")[0];
-
-    const status = document.createElement("div");
-    status.className = "download-task-status";
 
     const percent = Number.isFinite(task.percent)
       ? Math.max(0, Math.min(100, task.percent))
@@ -140,61 +205,30 @@ async function renderDownloadManager(downloads) {
       cancelled: "已取消"
     };
 
-    status.textContent = statusLabels[task.status] || "未知狀態";
+    view.status.textContent =
+      statusLabels[task.status] || "未知狀態";
 
-    const track = document.createElement("div");
-    track.className = "progress-track";
+    view.bar.style.width = `${percent}%`;
 
-    const bar = document.createElement("div");
-    bar.className = "progress-bar";
-    bar.style.width = `${percent}%`;
+    const controllable =
+      task.status === "downloading" || task.status === "paused";
 
-    track.appendChild(bar);
+    view.button.hidden = !controllable;
+    view.cancel.hidden = !controllable;
 
-    const actions = document.createElement("div");
-    actions.className = "download-task-actions";
+    view.button.textContent =
+      task.status === "paused" ? "繼續" : "暫停";
+  }
 
-    if (task.status === "downloading" || task.status === "paused") {
-      const button = document.createElement("button");
-      button.className = "download-button";
-      button.textContent = task.status === "paused" ? "繼續" : "暫停";
-
-      button.addEventListener("click", async () => {
-        button.disabled = true;
-
-        try {
-          await sendDownloadAction(
-            task.status === "paused" ? "RESUME_DOWNLOAD" : "PAUSE_DOWNLOAD",
-            taskId
-          );
-          await refreshDownloads();
-        } catch (error) {
-          status.textContent = `操作失敗：${error.message}`;
-          button.disabled = false;
-        }
-      });
-
-      const cancel = document.createElement("button");
-      cancel.className = "cancel-button";
-      cancel.textContent = "取消";
-
-      cancel.addEventListener("click", async () => {
-        cancel.disabled = true;
-
-        try {
-          await sendDownloadAction("CANCEL_DOWNLOAD", taskId);
-          await refreshDownloads();
-        } catch (error) {
-          status.textContent = `取消失敗：${error.message}`;
-          cancel.disabled = false;
-        }
-      });
-
-      actions.append(button, cancel);
+  for (const [taskId, view] of downloadViews) {
+    if (!activeIds.has(taskId)) {
+      view.item.remove();
+      downloadViews.delete(taskId);
     }
+  }
 
-    item.append(title, status, track, actions);
-    container.appendChild(item);
+  if (downloads.length === 0) {
+    container.textContent = "尚無下載任務";
   }
 }
 
