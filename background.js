@@ -267,6 +267,11 @@ chrome.runtime.onMessage.addListener(
         return false;
       }
 
+      // 重新下載時，移除舊位置，讓任務重新排到最後
+      if (message.taskId) {
+        downloads.delete(requestId);
+      }
+
       downloads.set(requestId, {
         url: message.url,
         title: message.title,
