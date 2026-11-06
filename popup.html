@@ -39,7 +39,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 440px;
+      max-height: 600px;
       overflow-y: auto;
     }
 
@@ -177,6 +177,99 @@
     .cancel-button[hidden] {
       display: none;
     }
+
+    .video-actions button[hidden] {
+      display: none;
+    }
+
+    .download-manager {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #45454d;
+    }
+
+    .download-manager-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    #downloadCount {
+      color: #aaaab5;
+      font-size: 12px;
+    }
+
+    #downloadList {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .download-task {
+      padding: 12px;
+      border: 1px solid #45454d;
+      border-radius: 8px;
+      background: #33333a;
+    }
+
+    .download-task-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 8px;
+    }
+
+    .download-task-status {
+      color: #b8b8c3;
+      font-size: 11px;
+      margin-bottom: 8px;
+    }
+
+    .download-task-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .download-task-actions button[hidden] {
+      display: none;
+    }
+
+    .video,
+    .download-task {
+      position: relative;
+    }
+
+    .remove-video-button,
+    .remove-download-button {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      padding: 2px 5px;
+      border: none;
+      background: transparent;
+      color: #888;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .remove-video-button:hover,
+    .remove-download-button:hover {
+      color: #e55;
+    }
+
+    .remove-download-button[hidden] {
+      display: none;
+    }
+
+    .download-button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -186,6 +279,9 @@
   </header>
 
   <div id="videos">正在檢查影片...</div>
+
+  <div id="downloadList" hidden></div>
+  <span id="downloadCount" hidden></span>
 
   <div class="connection">
     <button id="testConnection">測試連線</button>

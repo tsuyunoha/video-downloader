@@ -1,4 +1,13 @@
 const videos = new Map();
+const dismissedVideos = new Map();
+
+function getVideoGroupKey(url) {
+  const match = url.match(
+    /^(.*\/)(?:_TPL_|\d+p)\.av1\.mp4\.m3u8(?:[?#]|$)/i
+  );
+
+  return match ? match[1] : url;
+}
 
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
@@ -6,33 +15,76 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     const url = details.url;
 
+    if (dismissedVideos.get(details.tabId)?.has(url)) return;
+
     if (!/\.(m3u8|mp4)(?:[?#]|$)/i.test(url)) return;
 
     if (/(?:preview|trailer|thumbnail|sample)/i.test(url)) return;
 
-    const tabVideos = videos.get(details.tabId) || [];
+    if (/\/init-[^/]+\.mp4(?:[?#]|$)/i.test(url)) return;
 
-    if (!tabVideos.includes(url)) {
-      tabVideos.push(url);
-      videos.set(details.tabId, tabVideos);
+    const tabVideos = videos.get(details.tabId) || [];
+    const groupKey = getVideoGroupKey(url);
+
+    const existingIndex = tabVideos.findIndex(
+      (videoUrl) => getVideoGroupKey(videoUrl) === groupKey
+    );
+
+    if (existingIndex === -1) {
+      tabVideos.unshift(url);
+    } else {
+      const existingUrl = tabVideos[existingIndex];
+
+      if (
+        url.includes("/_TPL_.") &&
+        !existingUrl.includes("/_TPL_.")
+      ) {
+        tabVideos[existingIndex] = url;
+      }
     }
+
+    videos.set(details.tabId, tabVideos);
   },
   { urls: ["<all_urls>"] }
 );
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   videos.delete(tabId);
+  dismissedVideos.delete(tabId);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") {
     videos.delete(tabId);
+    dismissedVideos.delete(tabId);
   }
 });
 
 let nativePort = null;
 const pendingRequests = new Map();
 const downloads = new Map();
+const DOWNLOAD_HISTORY_KEY = "downloadHistory";
+
+const downloadHistoryReady = chrome.storage.local
+  .get(DOWNLOAD_HISTORY_KEY)
+  .then(({ downloadHistory = [] }) => {
+    for (const [taskId, task] of downloadHistory) {
+      if (["completed", "failed", "cancelled"].includes(task.status)) {
+        downloads.set(taskId, task);
+      }
+    }
+  });
+
+async function saveDownloadHistory() {
+  await downloadHistoryReady;
+  const history = [...downloads.entries()].filter(([, task]) =>
+    ["completed", "failed", "cancelled"].includes(task.status)
+  );
+
+  return chrome.storage.local.set({
+    [DOWNLOAD_HISTORY_KEY]: history
+  });
+}
 
 function connectHost() {
   if (nativePort) return nativePort;
@@ -54,7 +106,10 @@ function connectHost() {
       if (task) {
         task.status = message.success ? "completed" : "failed";
         task.message = message.message;
+        task.filePath = message.success ? message.filePath : null;
+        saveDownloadHistory().catch(console.error);
       }
+
       return;
     }
 
@@ -62,8 +117,18 @@ function connectHost() {
       const task = downloads.get(message.taskId ?? requestId);
 
       if (task) {
-        task.status = message.success ? "downloading" : "failed";
+        task.status = message.success
+          ? "downloading"
+          : task.retrying
+            ? "cancelled"
+            : "failed";
+
         task.message = message.message;
+        delete task.retrying;
+
+        if (!message.success) {
+          saveDownloadHistory().catch(console.error);
+        }
       }
     }
 
@@ -73,6 +138,10 @@ function connectHost() {
       if (task) {
         task.status = message.status;
         task.message = message.message;
+
+        if (message.status === "cancelled") {
+          saveDownloadHistory().catch(console.error);
+        }
       }
     }
 
@@ -94,7 +163,8 @@ function connectHost() {
       message.type !== "DOWNLOAD_STARTED" &&
       message.type !== "DOWNLOAD_CONTROL" &&
       message.type !== "PONG" &&
-      message.type !== "METADATA_RESULT"
+      message.type !== "METADATA_RESULT" &&
+      message.type !== "OPEN_FILE_RESULT"
     ) {
       return;
     }
@@ -137,6 +207,47 @@ chrome.runtime.onMessage.addListener(
       return false;
     }
 
+    if (message.type === "REMOVE_VIDEO") {
+      const tabVideos = videos.get(message.tabId) || [];
+      const dismissed = dismissedVideos.get(message.tabId) || new Set();
+
+      dismissed.add(message.url);
+      dismissedVideos.set(message.tabId, dismissed);
+
+      videos.set(
+        message.tabId,
+        tabVideos.filter((url) => url !== message.url)
+      );
+
+      sendResponse({ success: true });
+      return false;
+    }
+
+    if (message.type === "REMOVE_DOWNLOAD") {
+      const task = downloads.get(message.taskId);
+
+      if (!task || !["completed", "failed", "cancelled"].includes(task.status)) {
+        sendResponse({
+          success: false,
+          message: "只能移除已結束的下載任務"
+        });
+        return false;
+      }
+
+      downloads.delete(message.taskId);
+
+      saveDownloadHistory().then(() => {
+        sendResponse({ success: true });
+      }).catch((error) => {
+        sendResponse({
+          success: false,
+          message: error.message
+        });
+      });
+
+      return true;
+    }
+
     if (
       message.type !== "TEST_NATIVE" &&
       message.type !== "START_DOWNLOAD" &&
@@ -144,26 +255,65 @@ chrome.runtime.onMessage.addListener(
       message.type !== "PAUSE_DOWNLOAD" &&
       message.type !== "RESUME_DOWNLOAD" &&
       message.type !== "CANCEL_DOWNLOAD" &&
-      message.type !== "GET_METADATA"
+      message.type !== "GET_METADATA" &&
+      message.type !== "OPEN_FILE"
     ) {
       return false;
     }
 
     if (message.type === "GET_DOWNLOADS") {
-      sendResponse({
-        downloads: Array.from(downloads.entries())
+      downloadHistoryReady.then(() => {
+        sendResponse({
+          downloads: Array.from(downloads.entries())
+        });
+      }).catch((error) => {
+        sendResponse({
+          downloads: [],
+          error: error.message
+        });
       });
-      return false;
+
+      return true;
     }
 
-    const requestId = crypto.randomUUID();
+    const requestId =
+      message.type === "START_DOWNLOAD" && message.taskId
+        ? message.taskId
+        : crypto.randomUUID();
 
     if (message.type === "START_DOWNLOAD") {
+      const oldTask = downloads.get(requestId);
+
+      if (message.taskId && oldTask?.status !== "cancelled") {
+        sendResponse({
+          success: false,
+          message: "只有已取消的任務可以重新下載"
+        });
+        return false;
+      }
+
+      // 重新下載時，移除舊位置，讓任務重新排到最後
+      if (message.taskId) {
+        downloads.delete(requestId);
+      }
+
       downloads.set(requestId, {
         url: message.url,
+        title: message.title,
+        height: message.height,
+        formatId: message.formatId,
         status: "starting",
-        message: "正在建立下載任務..."
+        message: "正在建立下載任務...",
+        percent: 0,
+        downloaded: 0,
+        total: null,
+        speed: null,
+        eta: null,
+        filePath: null,
+        retrying: Boolean(message.taskId)
       });
+
+      saveDownloadHistory().catch(console.error);
     }
 
     pendingRequests.set(requestId, sendResponse);
@@ -174,7 +324,8 @@ chrome.runtime.onMessage.addListener(
       PAUSE_DOWNLOAD: "PAUSE",
       RESUME_DOWNLOAD: "RESUME",
       CANCEL_DOWNLOAD: "CANCEL",
-      GET_METADATA: "GET_METADATA"
+      GET_METADATA: "GET_METADATA",
+      OPEN_FILE: "OPEN_FILE"
     };
 
     connectHost().postMessage({
@@ -183,7 +334,9 @@ chrome.runtime.onMessage.addListener(
       taskId: message.taskId,
       url: message.url,
       title: message.title,
-      height: message.height
+      height: message.height,
+      formatId: message.formatId,
+      filePath: message.filePath
     });
 
     return true;
