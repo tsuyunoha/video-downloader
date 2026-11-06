@@ -116,22 +116,37 @@ function updateTaskView(view, task) {
   }
 }
 
+function groupDownloadsByUrl(downloads) {
+  const groups = new Map();
+
+  for (const [taskId, task] of downloads) {
+    if (!groups.has(task.url)) {
+      groups.set(task.url, []);
+    }
+
+    groups.get(task.url).push([taskId, task]);
+  }
+
+  return groups;
+}
+
 function renderDownloadManager(downloads) {
   const container = document.getElementById("videos");
 
   document.getElementById("downloadCount").textContent =
     `${downloads.length} 個任務`;
 
-  const activeIds = new Set();
+  const groups = groupDownloadsByUrl(downloads);
+  const activeUrls = new Set(groups.keys());
 
-  for (const [taskId, task] of downloads) {
-    activeIds.add(taskId);
+  for (const [url, tasks] of groups) {
+    const [taskId] = tasks[0];
 
-    let view = downloadViews.get(taskId);
+    let view = downloadViews.get(url);
 
     if (!view) {
       const item = document.createElement("div");
-      item.className = "download-task";
+      item.className = "video";
 
       const remove = document.createElement("button");
       remove.className = "remove-download-button";
@@ -146,7 +161,7 @@ function renderDownloadManager(downloads) {
         try {
           const result = await chrome.runtime.sendMessage({
             type: "REMOVE_DOWNLOAD",
-            taskId
+            taskId: view.quality.value
           });
 
           if (!result?.success) {
@@ -161,10 +176,10 @@ function renderDownloadManager(downloads) {
       });
 
       const title = document.createElement("div");
-      title.className = "download-task-title";
+      title.className = "video-title";
 
       const status = document.createElement("div");
-      status.className = "download-task-status";
+      status.className = "download-state";
 
       const track = document.createElement("div");
       track.className = "progress-track";
@@ -174,7 +189,10 @@ function renderDownloadManager(downloads) {
       track.appendChild(bar);
 
       const actions = document.createElement("div");
-      actions.className = "download-task-actions";
+      actions.className = "video-actions";
+
+      const quality = document.createElement("select");
+      quality.className = "video-quality";
 
       const button = document.createElement("button");
       button.className = "download-button";
@@ -211,24 +229,52 @@ function renderDownloadManager(downloads) {
       retry.textContent = "重新下載";
       retry.hidden = true;
 
-      actions.append(button, cancel, openFile, retry);
-      item.append(title, status, track, actions, remove);
+      actions.append(quality, button, cancel, openFile, retry);
+
+      const header = document.createElement("div");
+      header.className = "video-header";
+
+      const footer = document.createElement("div");
+      footer.className = "video-footer";
+
+      header.append(title, remove);
+      footer.append(status);
+
+      item.append(header, actions, track, footer);
       container.appendChild(item);
 
-      view = { item, title, status, bar, button, cancel, openFile, retry, remove };
-      downloadViews.set(taskId, view);
+      view = {
+        item,
+        title,
+        status,
+        bar,
+        button,
+        cancel,
+        openFile,
+        retry,
+        remove,
+        quality
+      };
+      downloadViews.set(url, view);
+
+      quality.addEventListener("change", () => {
+        refreshDownloads().catch(console.error);
+      });
+
+      const getSelectedTaskId = () => view.quality.value;
 
       button.addEventListener("click", async () => {
         button.disabled = true;
 
         try {
-          const currentTask = await getTask(taskId);
+          const selectedTaskId = getSelectedTaskId();
+          const currentTask = await getTask(selectedTaskId);
 
           await sendDownloadAction(
             currentTask?.status === "paused"
               ? "RESUME_DOWNLOAD"
               : "PAUSE_DOWNLOAD",
-            taskId
+            selectedTaskId
           );
 
           await refreshDownloads();
@@ -243,7 +289,10 @@ function renderDownloadManager(downloads) {
         cancel.disabled = true;
 
         try {
-          await sendDownloadAction("CANCEL_DOWNLOAD", taskId);
+          await sendDownloadAction(
+            "CANCEL_DOWNLOAD",
+            getSelectedTaskId()
+          );
           await refreshDownloads();
         } catch (error) {
           status.textContent = `取消失敗：${error.message}`;
@@ -256,7 +305,7 @@ function renderDownloadManager(downloads) {
         openFile.disabled = true;
 
         try {
-          const task = await getTask(taskId);
+          const task = await getTask(getSelectedTaskId());
 
           if (task?.status !== "completed" || !task.filePath) {
             throw new Error("找不到下載檔案路徑");
@@ -281,7 +330,8 @@ function renderDownloadManager(downloads) {
         retry.disabled = true;
 
         try {
-          const task = await getTask(taskId);
+          const selectedTaskId = getSelectedTaskId();
+          const task = await getTask(selectedTaskId);
 
           if (task?.status !== "cancelled" || !task.url) {
             throw new Error("此任務無法重新下載");
@@ -289,7 +339,7 @@ function renderDownloadManager(downloads) {
 
           const result = await chrome.runtime.sendMessage({
             type: "START_DOWNLOAD",
-            taskId,
+            taskId: selectedTaskId,
             url: task.url,
             title: task.title,
             height: task.height,
@@ -309,51 +359,88 @@ function renderDownloadManager(downloads) {
       });
     }
 
-    view.title.textContent = task.title
-      ? `${task.title}${task.height ? ` [${task.height}p]` : ""}`
-      : task.url.split("/").pop().split("?")[0];
+    const selectedTaskId = view.quality.value || taskId;
 
-    const percent = Number.isFinite(task.percent)
-      ? Math.max(0, Math.min(100, task.percent))
+    const optionsChanged =
+      view.quality.options.length !== tasks.length ||
+      tasks.some(([id, download], index) => {
+        const option = view.quality.options[index];
+        const label = download.height
+          ? `${download.height}p`
+          : "預設畫質";
+
+        return option?.value !== id || option.textContent !== label;
+      });
+
+    if (optionsChanged) {
+      view.quality.replaceChildren();
+
+      for (const [id, download] of tasks) {
+        const option = document.createElement("option");
+
+        option.value = id;
+        option.textContent = download.height
+          ? `${download.height}p`
+          : "預設畫質";
+
+        view.quality.appendChild(option);
+      }
+    }
+
+    view.quality.value = tasks.some(([id]) => id === selectedTaskId)
+      ? selectedTaskId
+      : taskId;
+
+    const selectedTask = tasks.find(
+      ([id]) => id === view.quality.value
+    )?.[1];
+
+    view.title.textContent = selectedTask.title
+      ? selectedTask.title
+      : selectedTask.url.split("/").pop().split("?")[0];
+
+    const percent = Number.isFinite(selectedTask.percent)
+      ? Math.max(0, Math.min(100, selectedTask.percent))
       : 0;
 
     const statusLabels = {
       starting: "正在建立下載任務",
-      downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(task.downloaded)} / ${formatBytes(task.total)} · ${formatBytes(task.speed)}/s`,
+      downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
       paused: "已暫停",
       completed: "下載完成",
-      failed: `下載失敗：${task.message || "未知錯誤"}`,
+      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
       cancelled: "已取消"
     };
 
     view.status.textContent =
-      statusLabels[task.status] || "未知狀態";
+      statusLabels[selectedTask.status] || "未知狀態";
 
     view.bar.style.width = `${percent}%`;
 
     const controllable =
-      task.status === "downloading" || task.status === "paused";
+      selectedTask.status === "downloading" ||
+      selectedTask.status === "paused";
 
     view.button.hidden = !controllable;
     view.cancel.hidden = !controllable;
     view.openFile.hidden =
-      task.status !== "completed" || !task.filePath;
+      selectedTask.status !== "completed" || !selectedTask.filePath;
 
-    view.retry.hidden = task.status !== "cancelled";
+    view.retry.hidden = selectedTask.status !== "cancelled";
 
     view.remove.hidden =
-      !["completed", "failed", "cancelled"].includes(task.status);
+      !["completed", "failed", "cancelled"].includes(selectedTask.status);
 
     view.button.textContent =
-      task.status === "paused" ? "繼續" : "暫停";
+      selectedTask.status === "paused" ? "繼續" : "暫停";
 
     container.appendChild(view.item);
   }
 
-  for (const [taskId, view] of downloadViews) {
-    if (!activeIds.has(taskId)) {
+  for (const [url, view] of downloadViews) {
+    if (!activeUrls.has(url)) {
       view.item.remove();
-      downloadViews.delete(taskId);
+      downloadViews.delete(url);
     }
   }
 }
