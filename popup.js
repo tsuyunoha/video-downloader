@@ -143,6 +143,7 @@ function updateTaskView(view, task) {
   } = view;
 
   button.disabled = false;
+  button.hidden = false;
   cancelButton.hidden = true;
 
   openFileButton.hidden = task?.status !== "completed" || !task.filePath;
@@ -185,7 +186,7 @@ function updateTaskView(view, task) {
       break;
 
     case "completed":
-      button.textContent = "Download";
+      button.hidden = true;
       status.textContent = getDownloadStatusLabel("completed");
       break;
 
@@ -494,6 +495,14 @@ function renderDownloadManager(downloads) {
   }
 }
 
+function getDownloadGroupKey(url) {
+  const match = url.match(
+    /^https:\/\/manifest\.googlevideo\.com\/api\/manifest\/hls_(?:playlist|variant)\/.*?\/id\/([^/]+)\//i
+  );
+
+  return match ? `youtube:${match[1]}` : url;
+}
+
 async function refreshDownloads() {
   const response = await chrome.runtime.sendMessage({
     type: "GET_DOWNLOADS"
@@ -507,7 +516,7 @@ async function refreshDownloads() {
       : view.quality.value;
 
     const matched = downloads.find(([, task]) =>
-      task.url === url &&
+      getDownloadGroupKey(task.url) === getDownloadGroupKey(url) &&
       (task.formatId ?? null) === selectedFormatId
     );
 
@@ -516,13 +525,25 @@ async function refreshDownloads() {
       : null;
 
     view.taskId = task?.taskId || null;
+
+    if (task?.status === "completed" && task.height && view.quality.hidden) {
+      const option = document.createElement("option");
+      option.value = task.formatId ?? "";
+      option.textContent = `${task.height}p`;
+
+      view.quality.replaceChildren(option);
+      view.quality.hidden = false;
+    }
+
     updateTaskView(view, task);
   }
 
-  const visibleVideoUrls = new Set(taskViews.keys());
+  const visibleVideoUrls = new Set(
+    [...taskViews.keys()].map(getDownloadGroupKey)
+  );
 
   const remainingDownloads = downloads.filter(
-    ([, task]) => !visibleVideoUrls.has(task.url)
+    ([, task]) => !visibleVideoUrls.has(getDownloadGroupKey(task.url))
   );
 
   renderDownloadManager(remainingDownloads);
@@ -549,6 +570,11 @@ async function loadVideos() {
     container.textContent = "找不到目前分頁";
     return;
   }
+
+  const pageTitle = tab.title
+    ?.replace(/ - Pornhub\.com$/i, "")
+    .replace(/ - Jable\.TV.*$/i, "")
+    .trim();
 
   const response = await chrome.runtime.sendMessage({
     type: "GET_VIDEOS",
@@ -582,7 +608,7 @@ async function loadVideos() {
       // 保留預設名稱
     }
 
-    title.textContent = filename;
+    title.textContent = pageTitle || filename;
 
     title.title = url;
 
@@ -738,7 +764,7 @@ async function loadVideos() {
             ? { taskId: view.taskId }
             : {}),
           url,
-          title: videoMetadata?.title,
+          title: pageTitle || videoMetadata?.title,
           height: quality.hidden
             ? videoMetadata?.height
             : Number(quality.selectedOptions[0].textContent.replace("p", "")),
@@ -793,8 +819,9 @@ async function loadVideos() {
         url
       }).then((result) => {
         if (!result?.success || !result.metadata?.formats?.length) {
-          view.qualityFailed = true;
-          button.textContent = "Unavailable";
+          view.qualityReady = true;
+          button.disabled = false;
+          button.textContent = "Download";
           return;
         }
 
@@ -819,8 +846,9 @@ async function loadVideos() {
         button.textContent = "Download";
       }).catch((error) => {
         console.error(error);
-        view.qualityFailed = true;
-        button.textContent = "Unavailable";
+        view.qualityReady = true;
+        button.disabled = false;
+        button.textContent = "Download";
       });
     }
   });
@@ -838,7 +866,7 @@ async function loadVideos() {
 
       const { title } = result.metadata;
 
-      if (title) {
+      if (title && !pageTitle) {
         for (const view of taskViews.values()) {
           view.title.textContent = title;
         }
@@ -863,21 +891,3 @@ refreshDownloads().catch(console.error);
 setInterval(() => {
   refreshDownloads().catch(console.error);
 }, 1000);
-
-document.getElementById("testConnection").addEventListener(
-  "click",
-  async () => {
-    const status = document.getElementById("connectionStatus");
-    status.textContent = "正在連線...";
-
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "TEST_NATIVE"
-      });
-
-      status.textContent = response.message || "連線成功！";
-    } catch (error) {
-      status.textContent = `連線失敗：${error.message}`;
-    }
-  }
-);
