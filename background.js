@@ -13,7 +13,7 @@ chrome.webRequest.onBeforeRequest.addListener(
     const tabVideos = videos.get(details.tabId) || [];
 
     if (!tabVideos.includes(url)) {
-      tabVideos.push(url);
+      tabVideos.unshift(url);
       videos.set(details.tabId, tabVideos);
     }
   },
