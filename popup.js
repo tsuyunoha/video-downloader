@@ -143,6 +143,7 @@ function updateTaskView(view, task) {
   } = view;
 
   button.disabled = false;
+  button.hidden = false;
   cancelButton.hidden = true;
 
   openFileButton.hidden = task?.status !== "completed" || !task.filePath;
@@ -185,7 +186,7 @@ function updateTaskView(view, task) {
       break;
 
     case "completed":
-      button.textContent = "Download";
+      button.hidden = true;
       status.textContent = getDownloadStatusLabel("completed");
       break;
 
@@ -494,6 +495,14 @@ function renderDownloadManager(downloads) {
   }
 }
 
+function getDownloadGroupKey(url) {
+  const match = url.match(
+    /^https:\/\/manifest\.googlevideo\.com\/api\/manifest\/hls_(?:playlist|variant)\/.*?\/id\/([^/]+)\//i
+  );
+
+  return match ? `youtube:${match[1]}` : url;
+}
+
 async function refreshDownloads() {
   const response = await chrome.runtime.sendMessage({
     type: "GET_DOWNLOADS"
@@ -507,7 +516,7 @@ async function refreshDownloads() {
       : view.quality.value;
 
     const matched = downloads.find(([, task]) =>
-      task.url === url &&
+      getDownloadGroupKey(task.url) === getDownloadGroupKey(url) &&
       (task.formatId ?? null) === selectedFormatId
     );
 
@@ -516,13 +525,25 @@ async function refreshDownloads() {
       : null;
 
     view.taskId = task?.taskId || null;
+
+    if (task?.status === "completed" && task.height && view.quality.hidden) {
+      const option = document.createElement("option");
+      option.value = task.formatId ?? "";
+      option.textContent = `${task.height}p`;
+
+      view.quality.replaceChildren(option);
+      view.quality.hidden = false;
+    }
+
     updateTaskView(view, task);
   }
 
-  const visibleVideoUrls = new Set(taskViews.keys());
+  const visibleVideoUrls = new Set(
+    [...taskViews.keys()].map(getDownloadGroupKey)
+  );
 
   const remainingDownloads = downloads.filter(
-    ([, task]) => !visibleVideoUrls.has(task.url)
+    ([, task]) => !visibleVideoUrls.has(getDownloadGroupKey(task.url))
   );
 
   renderDownloadManager(remainingDownloads);

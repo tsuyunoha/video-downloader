@@ -2,6 +2,14 @@ const videos = new Map();
 const dismissedVideos = new Map();
 
 function getVideoGroupKey(url) {
+  const youtubeMatch = url.match(
+    /^https:\/\/manifest\.googlevideo\.com\/api\/manifest\/hls_(?:playlist|variant)\/.*?\/id\/([^/]+)\//i
+  );
+
+  if (youtubeMatch) {
+    return `youtube:${youtubeMatch[1]}`;
+  }
+
   const match = url.match(
     /^(.*\/)(?:(?:_TPL_|\d+p)\.(?:av1|h264)\.mp4|master|index-v1-a1)\.m3u8(?:[?#]|$)/i
   );
@@ -37,7 +45,8 @@ chrome.webRequest.onBeforeRequest.addListener(
 
       if (
         (url.includes("/_TPL_.") && !existingUrl.includes("/_TPL_.")) ||
-        (url.includes("/master.m3u8") && !existingUrl.includes("/master.m3u8"))
+        (url.includes("/master.m3u8") && !existingUrl.includes("/master.m3u8")) ||
+        (url.includes("/hls_playlist/") && !existingUrl.includes("/hls_playlist/"))
       ) {
         tabVideos[existingIndex] = url;
       }
