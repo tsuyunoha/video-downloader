@@ -177,6 +177,58 @@
     .cancel-button[hidden] {
       display: none;
     }
+
+    .download-manager {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #45454d;
+    }
+
+    .download-manager-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    #downloadCount {
+      color: #aaaab5;
+      font-size: 12px;
+    }
+
+    #downloadList {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .download-task {
+      padding: 12px;
+      border: 1px solid #45454d;
+      border-radius: 8px;
+      background: #33333a;
+    }
+
+    .download-task-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 8px;
+    }
+
+    .download-task-status {
+      color: #b8b8c3;
+      font-size: 11px;
+      margin-bottom: 8px;
+    }
+
+    .download-task-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -186,6 +238,14 @@
   </header>
 
   <div id="videos">正在檢查影片...</div>
+
+  <section class="download-manager">
+    <div class="download-manager-header">
+      <h2>下載管理</h2>
+      <span id="downloadCount">0 個任務</span>
+    </div>
+    <div id="downloadList">尚無下載任務</div>
+  </section>
 
   <div class="connection">
     <button id="testConnection">測試連線</button>

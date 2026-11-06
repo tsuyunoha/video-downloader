@@ -161,6 +161,8 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "START_DOWNLOAD") {
       downloads.set(requestId, {
         url: message.url,
+        title: message.title,
+        height: message.height,
         status: "starting",
         message: "正在建立下載任務..."
       });
