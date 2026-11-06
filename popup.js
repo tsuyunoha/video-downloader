@@ -16,6 +16,22 @@ function formatBytes(bytes) {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function createProgressBar() {
+  const track = document.createElement("div");
+  track.className = "progress-track";
+
+  const bar = document.createElement("div");
+  bar.className = "progress-bar";
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "下載進度");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+
+  track.appendChild(bar);
+
+  return { track, bar };
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -181,12 +197,7 @@ function renderDownloadManager(downloads) {
       const status = document.createElement("div");
       status.className = "download-state";
 
-      const track = document.createElement("div");
-      track.className = "progress-track";
-
-      const bar = document.createElement("div");
-      bar.className = "progress-bar";
-      track.appendChild(bar);
+      const { track, bar } = createProgressBar();
 
       const actions = document.createElement("div");
       actions.className = "video-actions";
@@ -636,17 +647,10 @@ async function loadVideos() {
 
     actions.append(quality, button, cancelButton, openFileButton);
 
-    const progressTrack = document.createElement("div");
-    progressTrack.className = "progress-track";
-
-    const progressBar = document.createElement("div");
-    progressBar.className = "progress-bar";
-    progressBar.setAttribute("role", "progressbar");
-    progressBar.setAttribute("aria-label", "下載進度");
-    progressBar.setAttribute("aria-valuemin", "0");
-    progressBar.setAttribute("aria-valuemax", "100");
-
-    progressTrack.appendChild(progressBar);
+    const {
+      track: progressTrack,
+      bar: progressBar
+    } = createProgressBar();
 
     const footer = document.createElement("div");
     footer.className = "video-footer";
