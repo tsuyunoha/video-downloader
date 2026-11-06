@@ -793,8 +793,9 @@ async function loadVideos() {
         url
       }).then((result) => {
         if (!result?.success || !result.metadata?.formats?.length) {
-          view.qualityFailed = true;
-          button.textContent = "Unavailable";
+          view.qualityReady = true;
+          button.disabled = false;
+          button.textContent = "Download";
           return;
         }
 
@@ -819,8 +820,9 @@ async function loadVideos() {
         button.textContent = "Download";
       }).catch((error) => {
         console.error(error);
-        view.qualityFailed = true;
-        button.textContent = "Unavailable";
+        view.qualityReady = true;
+        button.disabled = false;
+        button.textContent = "Download";
       });
     }
   });

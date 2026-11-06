@@ -3,7 +3,7 @@ const dismissedVideos = new Map();
 
 function getVideoGroupKey(url) {
   const match = url.match(
-    /^(.*\/)(?:_TPL_|\d+p)\.av1\.mp4\.m3u8(?:[?#]|$)/i
+    /^(.*\/)(?:(?:_TPL_|\d+p)\.(?:av1|h264)\.mp4|master|index-v1-a1)\.m3u8(?:[?#]|$)/i
   );
 
   return match ? match[1] : url;
@@ -36,8 +36,8 @@ chrome.webRequest.onBeforeRequest.addListener(
       const existingUrl = tabVideos[existingIndex];
 
       if (
-        url.includes("/_TPL_.") &&
-        !existingUrl.includes("/_TPL_.")
+        (url.includes("/_TPL_.") && !existingUrl.includes("/_TPL_.")) ||
+        (url.includes("/master.m3u8") && !existingUrl.includes("/master.m3u8"))
       ) {
         tabVideos[existingIndex] = url;
       }
