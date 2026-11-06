@@ -49,6 +49,16 @@ function createProgressBar() {
   return { track, bar };
 }
 
+function updateProgressBar(bar, percent) {
+  bar.style.width = `${percent ?? 0}%`;
+
+  if (percent !== null) {
+    bar.setAttribute("aria-valuenow", String(percent));
+  } else {
+    bar.removeAttribute("aria-valuenow");
+  }
+}
+
 function createOpenFileButton() {
   const button = document.createElement("button");
   button.className = "open-file-button";
@@ -139,13 +149,7 @@ function updateTaskView(view, task) {
 
   const percent = getDownloadPercent(task);
 
-  progressBar.style.width = `${percent ?? 0}%`;
-
-  if (percent !== null) {
-    progressBar.setAttribute("aria-valuenow", String(percent));
-  } else {
-    progressBar.removeAttribute("aria-valuenow");
-  }
+  updateProgressBar(progressBar, percent);
 
   speed.textContent = task?.speed != null
     ? `速度：${formatBytes(task.speed)}/s`
@@ -460,7 +464,7 @@ function renderDownloadManager(downloads) {
       statusLabels[selectedTask.status] ??
       "未知狀態";
 
-    view.bar.style.width = `${percent}%`;
+    updateProgressBar(view.bar, getDownloadPercent(selectedTask));
 
     const controllable =
       selectedTask.status === "downloading" ||
