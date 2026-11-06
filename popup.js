@@ -148,9 +148,26 @@ function renderDownloadManager(downloads) {
 
       const openFile = document.createElement("button");
       openFile.className = "open-file-button";
-      openFile.textContent = "📂";
       openFile.title = "開啟檔案位置";
+      openFile.setAttribute("aria-label", "開啟檔案位置");
       openFile.hidden = true;
+
+      openFile.innerHTML = `
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
+        </svg>
+      `;
 
       const retry = document.createElement("button");
       retry.className = "download-button";
