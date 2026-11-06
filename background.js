@@ -13,6 +13,8 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     if (/(?:preview|trailer|thumbnail|sample)/i.test(url)) return;
 
+    if (/\/init-[^/]+\.mp4(?:[?#]|$)/i.test(url)) return;
+
     const tabVideos = videos.get(details.tabId) || [];
 
     if (!tabVideos.includes(url)) {
