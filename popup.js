@@ -377,6 +377,7 @@ async function loadVideos() {
   const container = document.getElementById("videos");
 
   let videoMetadata = null;
+  let metadataPromise = Promise.resolve();
 
   const [tab] = await chrome.tabs.query({
     active: true,
@@ -540,6 +541,8 @@ async function loadVideos() {
       status.textContent = "正在建立下載任務...";
 
       try {
+        await metadataPromise;
+
         if (!view.taskId ||
             ["completed", "failed", "cancelled"].includes(
               (await getTask(view.taskId))?.status
@@ -627,7 +630,7 @@ async function loadVideos() {
   await refreshDownloads();
 
   if (videos.length > 0 && tab.url) {
-    chrome.runtime.sendMessage({
+    metadataPromise = chrome.runtime.sendMessage({
       type: "GET_METADATA",
       url: tab.url
     }).then((result) => {
