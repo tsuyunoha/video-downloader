@@ -481,6 +481,10 @@ async function loadVideos() {
     const actions = document.createElement("div");
     actions.className = "video-actions";
 
+    const quality = document.createElement("select");
+    quality.className = "video-quality";
+    quality.hidden = true;
+
     const button = document.createElement("button");
     button.className = "download-button";
     button.textContent = "Download";
@@ -490,7 +494,7 @@ async function loadVideos() {
     cancelButton.textContent = "取消";
     cancelButton.hidden = true;
 
-    actions.append(button, cancelButton);
+    actions.append(quality, button, cancelButton);
 
     const progressTrack = document.createElement("div");
     progressTrack.className = "progress-track";
@@ -587,6 +591,33 @@ async function loadVideos() {
 
     item.append(header, link, actions, progressTrack, footer);
     container.appendChild(item);
+
+    if (/\.m3u8(?:[?#]|$)/i.test(url)) {
+      chrome.runtime.sendMessage({
+        type: "GET_METADATA",
+        url
+      }).then((result) => {
+        if (!result?.success || !result.metadata) return;
+
+        const formats = result.metadata.formats || [];
+
+        if (formats.length === 0) return;
+
+        quality.replaceChildren();
+
+        for (const format of formats) {
+          const option = document.createElement("option");
+
+          option.value = format.format_id;
+          option.textContent = `${format.height}p`;
+
+          quality.appendChild(option);
+        }
+
+        quality.selectedIndex = 0;
+        quality.hidden = false;
+      }).catch(console.error);
+    }
   });
 
   await refreshDownloads();
@@ -602,16 +633,13 @@ async function loadVideos() {
 
       videoMetadata = result.metadata;
 
-      const { title, height } = result.metadata;
-      if (!title) return;
+      const { title } = result.metadata;
 
-      const displayName = height
-        ? `${title} [${height}p]`
-        : title;
-
-      container.querySelectorAll(".video-title").forEach((element) => {
-        element.textContent = displayName;
-      });
+      if (title) {
+        container.querySelectorAll(".video-title").forEach((element) => {
+          element.textContent = title;
+        });
+      }
     }).catch(console.error);
   }
 }
