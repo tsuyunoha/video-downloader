@@ -571,6 +571,11 @@ async function loadVideos() {
     return;
   }
 
+  const pageTitle = tab.title
+    ?.replace(/ - Pornhub\.com$/i, "")
+    .replace(/ - Jable\.TV.*$/i, "")
+    .trim();
+
   const response = await chrome.runtime.sendMessage({
     type: "GET_VIDEOS",
     tabId: tab.id
@@ -603,7 +608,7 @@ async function loadVideos() {
       // 保留預設名稱
     }
 
-    title.textContent = filename;
+    title.textContent = pageTitle || filename;
 
     title.title = url;
 
@@ -759,7 +764,7 @@ async function loadVideos() {
             ? { taskId: view.taskId }
             : {}),
           url,
-          title: videoMetadata?.title,
+          title: pageTitle || videoMetadata?.title,
           height: quality.hidden
             ? videoMetadata?.height
             : Number(quality.selectedOptions[0].textContent.replace("p", "")),
@@ -861,7 +866,7 @@ async function loadVideos() {
 
       const { title } = result.metadata;
 
-      if (title) {
+      if (title && !pageTitle) {
         for (const view of taskViews.values()) {
           view.title.textContent = title;
         }
