@@ -33,6 +33,28 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 let nativePort = null;
 const pendingRequests = new Map();
 const downloads = new Map();
+const DOWNLOAD_HISTORY_KEY = "downloadHistory";
+
+const downloadHistoryReady = chrome.storage.local
+  .get(DOWNLOAD_HISTORY_KEY)
+  .then(({ downloadHistory = [] }) => {
+    for (const [taskId, task] of downloadHistory) {
+      if (["completed", "failed", "cancelled"].includes(task.status)) {
+        downloads.set(taskId, task);
+      }
+    }
+  });
+
+async function saveDownloadHistory() {
+  await downloadHistoryReady;
+  const history = [...downloads.entries()].filter(([, task]) =>
+    ["completed", "failed", "cancelled"].includes(task.status)
+  );
+
+  return chrome.storage.local.set({
+    [DOWNLOAD_HISTORY_KEY]: history
+  });
+}
 
 function connectHost() {
   if (nativePort) return nativePort;
@@ -54,7 +76,9 @@ function connectHost() {
       if (task) {
         task.status = message.success ? "completed" : "failed";
         task.message = message.message;
+        saveDownloadHistory().catch(console.error);
       }
+
       return;
     }
 
@@ -73,6 +97,10 @@ function connectHost() {
       if (task) {
         task.status = message.status;
         task.message = message.message;
+
+        if (message.status === "cancelled") {
+          saveDownloadHistory().catch(console.error);
+        }
       }
     }
 
@@ -150,10 +178,18 @@ chrome.runtime.onMessage.addListener(
     }
 
     if (message.type === "GET_DOWNLOADS") {
-      sendResponse({
-        downloads: Array.from(downloads.entries())
+      downloadHistoryReady.then(() => {
+        sendResponse({
+          downloads: Array.from(downloads.entries())
+        });
+      }).catch((error) => {
+        sendResponse({
+          downloads: [],
+          error: error.message
+        });
       });
-      return false;
+
+      return true;
     }
 
     const requestId = crypto.randomUUID();
