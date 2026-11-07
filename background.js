@@ -317,6 +317,7 @@ chrome.runtime.onMessage.addListener(
 
       downloads.set(requestId, {
         url: message.url,
+        referer: message.referer,
         title: message.title,
         height: message.height,
         formatId: message.formatId,
@@ -352,6 +353,7 @@ chrome.runtime.onMessage.addListener(
       requestId,
       taskId: message.taskId,
       url: message.url,
+      referer: message.referer,
       title: message.title,
       height: message.height,
       formatId: message.formatId,
@@ -390,6 +392,7 @@ function sendNativeRequest(message) {
       if (message.type === "START_DOWNLOAD") {
         downloads.set(requestId, {
           url: message.url,
+          referer: message.referer,
           title: message.title,
           height: message.height,
           formatId: message.formatId,
@@ -498,6 +501,7 @@ async function quickDownload(tab) {
     const result = await sendNativeRequest({
       type: "START_DOWNLOAD",
       url,
+      referer: pageUrl,
       title: tab.title || metadata?.title,
       height: bestFormat?.height ?? metadata?.height ?? null,
       formatId: bestFormat?.format_id ?? null

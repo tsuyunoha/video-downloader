@@ -395,6 +395,7 @@ function renderDownloadManager(downloads) {
             type: "START_DOWNLOAD",
             taskId: selectedTaskId,
             url: task.url,
+            referer: task.referer,
             title: task.title,
             height: task.height,
             formatId: task.formatId
@@ -781,6 +782,7 @@ async function loadVideos() {
               ? { taskId: view.taskId }
               : {}),
             url,
+            referer: tab.url,
             title: pageTitle || videoMetadata?.title,
             height: quality.hidden
               ? videoMetadata?.height
