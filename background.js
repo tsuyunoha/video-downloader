@@ -422,68 +422,15 @@ function sendNativeRequest(message) {
 }
 
 async function quickDownload(tab) {
-  if (!tab?.url?.startsWith("http")) return;
+  if (!tab?.id || !tab.url?.startsWith("http")) return;
 
-  // 避免同一分頁在解析期間重複觸發
   if (quickDownloadTabs.has(tab.id)) return;
 
   quickDownloadTabs.add(tab.id);
 
   try {
-    const pageUrl = tab.url;
+    const url = tab.url;
 
-    // 優先解析原始頁面
-    console.log("[Quick Download] 開始解析：", tab.id, pageUrl);
-
-    const pageResult = await sendNativeRequest({
-      type: "GET_METADATA",
-      url: pageUrl
-    }).catch((error) => {
-      console.error("[Quick Download] 解析請求失敗：", error);
-      return null;
-    });
-
-    const directFormats = pageResult?.success
-      ? pageResult.metadata?.formats || []
-      : [];
-
-    let url = pageUrl;
-    let metadata = pageResult?.metadata;
-    let formats = directFormats;
-
-    // 原始網址無法解析時，使用已攔截的影片資源
-    if (formats.length === 0) {
-      const detectedVideos = videos.get(tab.id) || [];
-
-      if (detectedVideos.length === 0) {
-        console.log("[Quick Download] 尚未偵測到影片");
-        return;
-      }
-
-      url = detectedVideos[0];
-
-      const result = await sendNativeRequest({
-        type: "GET_METADATA",
-        url
-      }).catch(() => null);
-
-      metadata = result?.success ? result.metadata : null;
-      formats = metadata?.formats || [];
-    }
-
-    // 依解析度選擇最高畫質
-    const bestFormat = [...formats].sort((a, b) => {
-      const heightDiff = (b.height || 0) - (a.height || 0);
-
-      if (heightDiff !== 0) return heightDiff;
-
-      const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
-      const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
-
-      return bHls - aHls;
-    })[0];
-
-    // 避免相同影片重複建立進行中的任務
     const response = await sendNativeRequest({
       type: "GET_DOWNLOADS"
     });
@@ -501,10 +448,10 @@ async function quickDownload(tab) {
     const result = await sendNativeRequest({
       type: "START_DOWNLOAD",
       url,
-      referer: pageUrl,
-      title: tab.title || metadata?.title,
-      height: bestFormat?.height ?? metadata?.height ?? null,
-      formatId: bestFormat?.format_id ?? null
+      referer: url,
+      title: tab.title,
+      height: null,
+      formatId: null
     });
 
     if (!result?.success) {
