@@ -4,6 +4,7 @@ import subprocess
 import sys
 import threading
 import ctypes
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -65,6 +66,7 @@ def get_metadata(url):
         "--dump-single-json",
         "--skip-download",
         "--no-playlist",
+        "--extractor-args", "generic:impersonate",
         "--",
         url
     ]
@@ -90,7 +92,16 @@ def get_metadata(url):
             height = fmt.get("height")
             format_id = fmt.get("format_id")
 
-            if not isinstance(height, int) or not format_id:
+            if not isinstance(height, int):
+                match = re.search(
+                    r"[-_](\d{3,4})p\.mp4(?:[?#]|$)",
+                    fmt.get("url") or "",
+                    re.IGNORECASE
+                )
+                if match:
+                    height = int(match.group(1))
+
+            if not isinstance(height, int) or format_id is None:
                 continue
 
             formats.append({
