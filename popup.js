@@ -554,7 +554,7 @@ async function refreshDownloads() {
   const container = document.getElementById("videos");
 
   if (container.children.length === 0) {
-    container.textContent = "尚未偵測到影片，也沒有下載任務";
+    container.textContent = "尚未偵測到影片，請嘗試播放影片";
   }
 }
 
