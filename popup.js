@@ -753,20 +753,22 @@ async function loadVideos() {
           ? await getTask(view.taskId)
           : null;
 
-        if (!currentTask ||
-            ["completed", "failed", "cancelled"].includes(currentTask.status)) {
+        if (
+          !currentTask ||
+          ["completed", "failed", "cancelled", "interrupted"].includes(currentTask.status)
+        ) {
           const result = await chrome.runtime.sendMessage({
-          type: "START_DOWNLOAD",
-          ...(currentTask?.status === "cancelled"
-            ? { taskId: view.taskId }
-            : {}),
-          url,
-          title: pageTitle || videoMetadata?.title,
-          height: quality.hidden
-            ? videoMetadata?.height
-            : Number(quality.selectedOptions[0].textContent.replace("p", "")),
-          formatId: quality.hidden ? null : quality.value
-        });
+            type: "START_DOWNLOAD",
+            ...(["cancelled", "interrupted"].includes(currentTask?.status)
+              ? { taskId: view.taskId }
+              : {}),
+            url,
+            title: pageTitle || videoMetadata?.title,
+            height: quality.hidden
+              ? videoMetadata?.height
+              : Number(quality.selectedOptions[0].textContent.replace("p", "")),
+            formatId: quality.hidden ? null : quality.value
+          });
 
           if (!result?.success) {
             throw new Error(result?.message || "無法建立下載任務");
