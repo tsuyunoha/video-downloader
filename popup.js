@@ -846,11 +846,26 @@ async function loadVideos() {
           return;
         }
 
-        const formats = result.metadata.formats;
+        const formats = [...result.metadata.formats].sort((a, b) => {
+          const heightDiff = (b.height || 0) - (a.height || 0);
+
+          if (heightDiff !== 0) return heightDiff;
+
+          const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
+          const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
+
+          return bHls - aHls;
+        });
+
+        const uniqueFormats = [
+          ...new Map(
+            [...formats].reverse().map((format) => [format.height, format])
+          ).values()
+        ].reverse();
 
         quality.replaceChildren();
 
-        for (const format of formats) {
+        for (const format of uniqueFormats) {
           const option = document.createElement("option");
 
           option.value = format.format_id;
