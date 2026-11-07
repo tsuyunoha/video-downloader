@@ -57,7 +57,7 @@ def parse_progress(line):
         "eta": number(eta)
     }
 
-def get_metadata(url):
+def get_metadata(url, referer=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址", None
 
@@ -80,6 +80,28 @@ def get_metadata(url):
             timeout=30,
             creationflags=subprocess.CREATE_NO_WINDOW
         )
+
+        if (
+            result.returncode != 0
+            and "403" in result.stderr
+            and isinstance(referer, str)
+            and urlparse(referer).scheme in ("http", "https")
+        ):
+            retry_command = command[:-2] + [
+                "--impersonate", "chrome",
+                "--referer", referer,
+                "--",
+                url
+            ]
+
+            result = subprocess.run(
+                retry_command,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=30,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
 
         if result.returncode != 0:
             return False, result.stderr.strip()[-500:], None
@@ -462,7 +484,8 @@ def main():
 
         elif message_type == "GET_METADATA":
             success, text, metadata = get_metadata(
-                message.get("url", "")
+                message.get("url", ""),
+                message.get("referer")
             )
 
             send_message({

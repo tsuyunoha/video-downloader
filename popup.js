@@ -595,7 +595,8 @@ async function loadVideos() {
   const pageMetadata = tab.url?.startsWith("http")
     ? await chrome.runtime.sendMessage({
         type: "GET_METADATA",
-        url: tab.url
+        url: tab.url,
+        referer: tab.url
       }).catch(() => null)
     : null;
 
@@ -620,10 +621,12 @@ async function loadVideos() {
     ...new Map(
       [...videos]
         .sort((a, b) => {
-          const getHeight = (url) =>
-            Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
+          const getPriority = (url) => {
+            if (/\/playlist\.m3u8(?:[?#]|$)/i.test(url)) return 10000;
+            return Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
+          };
 
-          return getHeight(a) - getHeight(b);
+          return getPriority(a) - getPriority(b);
         })
         .map((url) => [getDownloadGroupKey(url), url])
     ).values()
@@ -862,7 +865,8 @@ async function loadVideos() {
         ? Promise.resolve(pageMetadata)
         : chrome.runtime.sendMessage({
             type: "GET_METADATA",
-            url
+            url,
+            referer: tab.url
           });
 
       metadataRequest.then((result) => {
@@ -932,7 +936,8 @@ async function loadVideos() {
   if (uniqueVideos.length > 0 && tab.url && !useDirectUrl) {
     metadataPromise = chrome.runtime.sendMessage({
       type: "GET_METADATA",
-      url: tab.url
+      url: tab.url,
+      referer: tab.url
     }).then((result) => {
       if (!result?.success || !result.metadata) return;
 
