@@ -216,11 +216,13 @@ function groupDownloadsByUrl(downloads) {
   const groups = new Map();
 
   for (const [taskId, task] of downloads) {
-    if (!groups.has(task.url)) {
-      groups.set(task.url, []);
+    const key = getDownloadGroupKey(task.url);
+
+    if (!groups.has(key)) {
+      groups.set(key, []);
     }
 
-    groups.get(task.url).push([taskId, task]);
+    groups.get(key).push([taskId, task]);
   }
 
   return groups;
@@ -416,6 +418,8 @@ function renderDownloadManager(downloads) {
 
     const selectedTaskId = view.quality.value || taskId;
 
+    view.quality.hidden = tasks.length <= 1;
+
     const optionsChanged =
       view.quality.options.length !== tasks.length ||
       tasks.some(([id, download], index) => {
@@ -500,6 +504,14 @@ function renderDownloadManager(downloads) {
 }
 
 function getDownloadGroupKey(url) {
+  const surritMatch = url.match(
+    /^https?:\/\/surrit\.com\/([0-9a-f-]{36})\//i
+  );
+
+  if (surritMatch) {
+    return `surrit:${surritMatch[1].toLowerCase()}`;
+  }
+
   const match = url.match(
     /^https:\/\/manifest\.googlevideo\.com\/api\/manifest\/hls_(?:playlist|variant)\/.*?\/id\/([^/]+)\//i
   );
@@ -604,13 +616,26 @@ async function loadVideos() {
     ? [tab.url]
     : response?.videos || [];
 
+  const uniqueVideos = [
+    ...new Map(
+      [...videos]
+        .sort((a, b) => {
+          const getHeight = (url) =>
+            Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
+
+          return getHeight(a) - getHeight(b);
+        })
+        .map((url) => [getDownloadGroupKey(url), url])
+    ).values()
+  ];
+
   container.replaceChildren();
 
   if (videos.length === 0) {
     container.textContent = "";
   }
 
-  videos.forEach((url) => {
+  uniqueVideos.forEach((url) => {
     const item = document.createElement("div");
     item.className = "video";
 
@@ -842,6 +867,17 @@ async function loadVideos() {
 
       metadataRequest.then((result) => {
         if (!result?.success || !result.metadata?.formats?.length) {
+          const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
+
+          if (height) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = `${height}p`;
+
+            quality.replaceChildren(option);
+            quality.hidden = false;
+          }
+
           view.qualityReady = true;
           button.disabled = false;
           button.textContent = "Download";
@@ -893,7 +929,7 @@ async function loadVideos() {
 
   await refreshDownloads();
 
-  if (videos.length > 0 && tab.url && !useDirectUrl) {
+  if (uniqueVideos.length > 0 && tab.url && !useDirectUrl) {
     metadataPromise = chrome.runtime.sendMessage({
       type: "GET_METADATA",
       url: tab.url
