@@ -361,3 +361,167 @@ chrome.runtime.onMessage.addListener(
     return true;
   }
 );
+
+const quickDownloadTabs = new Set();
+
+function sendNativeRequest(message) {
+  return new Promise((resolve, reject) => {
+    const requestId = crypto.randomUUID();
+
+    pendingRequests.set(requestId, resolve);
+
+    try {
+      const nativeTypes = {
+        GET_METADATA: "GET_METADATA",
+        GET_DOWNLOADS: null,
+        START_DOWNLOAD: "DOWNLOAD"
+      };
+
+      if (message.type === "GET_DOWNLOADS") {
+        pendingRequests.delete(requestId);
+        downloadHistoryReady.then(() => {
+          resolve({
+            downloads: Array.from(downloads.entries())
+          });
+        }).catch(reject);
+        return;
+      }
+
+      if (message.type === "START_DOWNLOAD") {
+        downloads.set(requestId, {
+          url: message.url,
+          title: message.title,
+          height: message.height,
+          formatId: message.formatId,
+          status: "starting",
+          message: "正在建立下載任務...",
+          percent: 0,
+          downloaded: 0,
+          total: null,
+          speed: null,
+          eta: null,
+          filePath: null
+        });
+
+        saveDownloadHistory().catch(console.error);
+      }
+
+      connectHost().postMessage({
+        ...message,
+        type: nativeTypes[message.type],
+        requestId
+      });
+    } catch (error) {
+      pendingRequests.delete(requestId);
+      reject(error);
+    }
+  });
+}
+
+async function quickDownload(tab) {
+  if (!tab?.url?.startsWith("http")) return;
+
+  // 避免同一分頁在解析期間重複觸發
+  if (quickDownloadTabs.has(tab.id)) return;
+
+  quickDownloadTabs.add(tab.id);
+
+  try {
+    const pageUrl = tab.url;
+
+    // 優先解析原始頁面
+    console.log("[Quick Download] 開始解析：", tab.id, pageUrl);
+
+    const pageResult = await sendNativeRequest({
+      type: "GET_METADATA",
+      url: pageUrl
+    }).catch((error) => {
+      console.error("[Quick Download] 解析請求失敗：", error);
+      return null;
+    });
+
+    const directFormats = pageResult?.success
+      ? pageResult.metadata?.formats || []
+      : [];
+
+    let url = pageUrl;
+    let metadata = pageResult?.metadata;
+    let formats = directFormats;
+
+    // 原始網址無法解析時，使用已攔截的影片資源
+    if (formats.length === 0) {
+      const detectedVideos = videos.get(tab.id) || [];
+
+      if (detectedVideos.length === 0) {
+        console.log("[Quick Download] 尚未偵測到影片");
+        return;
+      }
+
+      url = detectedVideos[0];
+
+      const result = await sendNativeRequest({
+        type: "GET_METADATA",
+        url
+      }).catch(() => null);
+
+      metadata = result?.success ? result.metadata : null;
+      formats = metadata?.formats || [];
+    }
+
+    // 依解析度選擇最高畫質
+    const bestFormat = [...formats].sort((a, b) => {
+      const heightDiff = (b.height || 0) - (a.height || 0);
+
+      if (heightDiff !== 0) return heightDiff;
+
+      const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
+      const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
+
+      return bHls - aHls;
+    })[0];
+
+    // 避免相同影片重複建立進行中的任務
+    const response = await sendNativeRequest({
+      type: "GET_DOWNLOADS"
+    });
+
+    const duplicate = (response?.downloads || []).some(([, task]) =>
+      task.url === url &&
+      ["starting", "downloading", "paused"].includes(task.status)
+    );
+
+    if (duplicate) {
+      console.log("[Quick Download] 影片已在下載中");
+      return;
+    }
+
+    const result = await sendNativeRequest({
+      type: "START_DOWNLOAD",
+      url,
+      title: tab.title || metadata?.title,
+      height: bestFormat?.height ?? metadata?.height ?? null,
+      formatId: bestFormat?.format_id ?? null
+    });
+
+    if (!result?.success) {
+      throw new Error(result?.message || "無法建立下載任務");
+    }
+
+    console.log("[Quick Download] 已建立下載任務", url);
+  } catch (error) {
+    console.error("[Quick Download] 下載失敗：", error);
+  } finally {
+    quickDownloadTabs.delete(tab.id);
+  }
+}
+
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== "download-best-quality") return;
+
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true
+  });
+
+  await quickDownload(tab);
+});

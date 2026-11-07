@@ -12,6 +12,14 @@
   "host_permissions": [
     "<all_urls>"
   ],
+  "commands": {
+    "download-best-quality": {
+      "suggested_key": {
+        "default": "Ctrl+Q"
+      },
+      "description": "Download the highest quality video"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },
