@@ -57,7 +57,7 @@ def parse_progress(line):
         "eta": number(eta)
     }
 
-def get_metadata(url):
+def get_metadata(url, referer=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址", None
 
@@ -80,6 +80,28 @@ def get_metadata(url):
             timeout=30,
             creationflags=subprocess.CREATE_NO_WINDOW
         )
+
+        if (
+            result.returncode != 0
+            and "403" in result.stderr
+            and isinstance(referer, str)
+            and urlparse(referer).scheme in ("http", "https")
+        ):
+            retry_command = command[:-2] + [
+                "--impersonate", "chrome",
+                "--referer", referer,
+                "--",
+                url
+            ]
+
+            result = subprocess.run(
+                retry_command,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=30,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
 
         if result.returncode != 0:
             return False, result.stderr.strip()[-500:], None
@@ -132,6 +154,7 @@ def download_in_background(task_id):
         title = task["title"]
         height = task["height"]
         format_id = task["format_id"]
+        referer = task["referer"]
 
     output_format = OUTPUT_FORMAT
 
@@ -162,53 +185,88 @@ def download_in_background(task_id):
     try:
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-        process = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            creationflags=subprocess.CREATE_NO_WINDOW
-        )
-
-        with tasks_lock:
-            task["process"] = process
-            should_stop = task["status"] != "downloading"
-
-        if should_stop:
-            stop_process(process)
-
-        output_lines = []
+        stderr = ""
         file_path = None
 
-        for line in process.stdout:
-            line = line.strip()
+        for attempt in range(2):
+            with tasks_lock:
+                if task["status"] != "downloading":
+                    return
 
-            if line.startswith("FILEPATH:"):
-                file_path = line.removeprefix("FILEPATH:")
+            current_command = command.copy()
+
+            if attempt == 1:
+                current_command[1:1] = [
+                    "--impersonate", "chrome",
+                    "--referer", referer
+                ]
+
+            process = subprocess.Popen(
+                current_command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+
+            with tasks_lock:
+                task["process"] = process
+                should_stop = task["status"] != "downloading"
+
+            if should_stop:
+                stop_process(process)
+
+            output_lines = []
+            file_path = None
+
+            for line in process.stdout:
+                line = line.strip()
+
+                if line.startswith("FILEPATH:"):
+                    file_path = line.removeprefix("FILEPATH:")
+                    continue
+
+                output_lines.append(line)
+
+                if len(output_lines) > 100:
+                    output_lines.pop(0)
+
+                progress = parse_progress(line)
+
+                if progress is not None:
+                    with tasks_lock:
+                        active = task["status"] == "downloading"
+
+                    if active:
+                        send_message({
+                            "type": "DOWNLOAD_PROGRESS",
+                            "taskId": task_id,
+                            **progress
+                        })
+
+            process.wait()
+            stderr = "\n".join(output_lines)
+
+            with tasks_lock:
+                task["process"] = None
+                active = task["status"] == "downloading"
+
+            if not active:
+                return
+
+            if process.returncode == 0:
+                break
+
+            if attempt == 0 and referer and re.search(
+                r"(?:HTTP Error 403|403 Forbidden|status code 403)",
+                stderr,
+                re.IGNORECASE
+            ):
                 continue
 
-            output_lines.append(line)
-
-            if len(output_lines) > 100:
-                output_lines.pop(0)
-
-            progress = parse_progress(line)
-
-            if progress is not None:
-                with tasks_lock:
-                    active = task["status"] == "downloading"
-
-                if active:
-                    send_message({
-                        "type": "DOWNLOAD_PROGRESS",
-                        "taskId": task_id,
-                        **progress
-                    })
-
-        process.wait()
-        stderr = "\n".join(output_lines)
+            break
 
         with tasks_lock:
             task["process"] = None
@@ -257,7 +315,7 @@ def stop_process(process):
         creationflags=subprocess.CREATE_NO_WINDOW
     )
 
-def start_task(task_id, url, title=None, height=None, format_id=None):
+def start_task(task_id, url, title=None, height=None, format_id=None, referer=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址"
 
@@ -278,6 +336,13 @@ def start_task(task_id, url, title=None, height=None, format_id=None):
             "title": title,
             "height": height,
             "format_id": format_id,
+            "referer": (
+                referer
+                if isinstance(referer, str)
+                and urlparse(referer).scheme in ("http", "https")
+                and urlparse(referer).netloc
+                else None
+            ),
             "status": "downloading",
             "process": None,
             "thread": None
@@ -419,7 +484,8 @@ def main():
 
         elif message_type == "GET_METADATA":
             success, text, metadata = get_metadata(
-                message.get("url", "")
+                message.get("url", ""),
+                message.get("referer")
             )
 
             send_message({
@@ -449,7 +515,8 @@ def main():
                 message.get("url", ""),
                 message.get("title"),
                 message.get("height"),
-                message.get("formatId")
+                message.get("formatId"),
+                message.get("referer")
             )
 
             send_message({
