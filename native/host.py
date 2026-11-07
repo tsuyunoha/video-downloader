@@ -465,4 +465,15 @@ def main():
             })
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        with tasks_lock:
+            processes = [
+                task["process"]
+                for task in tasks.values()
+                if task["process"] is not None
+            ]
+
+        for process in processes:
+            stop_process(process)
