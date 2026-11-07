@@ -554,7 +554,7 @@ async function refreshDownloads() {
   const container = document.getElementById("videos");
 
   if (container.children.length === 0) {
-    container.textContent = "尚未偵測到影片，也沒有下載任務";
+    container.textContent = "尚未偵測到影片，請嘗試播放影片";
   }
 }
 
@@ -579,12 +579,29 @@ async function loadVideos() {
     .replace(/ - Jable\.TV.*$/i, "")
     .trim();
 
-  const response = await chrome.runtime.sendMessage({
-    type: "GET_VIDEOS",
-    tabId: tab.id
-  });
+  const pageMetadata = tab.url?.startsWith("http")
+    ? await chrome.runtime.sendMessage({
+        type: "GET_METADATA",
+        url: tab.url
+      }).catch(() => null)
+    : null;
 
-  const videos = response?.videos || [];
+  const directFormats = pageMetadata?.success
+    ? pageMetadata.metadata?.formats || []
+    : [];
+
+  const useDirectUrl = directFormats.length > 0;
+
+  const response = useDirectUrl
+    ? null
+    : await chrome.runtime.sendMessage({
+        type: "GET_VIDEOS",
+        tabId: tab.id
+      });
+
+  const videos = useDirectUrl
+    ? [tab.url]
+    : response?.videos || [];
 
   container.replaceChildren();
 
@@ -669,7 +686,8 @@ async function loadVideos() {
 
     quality.hidden = true;
 
-    const needsQuality = /\.m3u8(?:[?#]|$)/i.test(url);
+    const needsQuality =
+      useDirectUrl || /\.m3u8(?:[?#]|$)/i.test(url);
 
     button.disabled = needsQuality;
     button.textContent = needsQuality ? "Loading..." : "Download";
@@ -812,11 +830,15 @@ async function loadVideos() {
     item.append(header, link, actions, progressTrack, footer);
     container.appendChild(item);
 
-    if (/\.m3u8(?:[?#]|$)/i.test(url)) {
-      chrome.runtime.sendMessage({
-        type: "GET_METADATA",
-        url
-      }).then((result) => {
+    if (needsQuality) {
+      const metadataRequest = useDirectUrl
+        ? Promise.resolve(pageMetadata)
+        : chrome.runtime.sendMessage({
+            type: "GET_METADATA",
+            url
+          });
+
+      metadataRequest.then((result) => {
         if (!result?.success || !result.metadata?.formats?.length) {
           view.qualityReady = true;
           button.disabled = false;
@@ -854,7 +876,7 @@ async function loadVideos() {
 
   await refreshDownloads();
 
-  if (videos.length > 0 && tab.url) {
+  if (videos.length > 0 && tab.url && !useDirectUrl) {
     metadataPromise = chrome.runtime.sendMessage({
       type: "GET_METADATA",
       url: tab.url
