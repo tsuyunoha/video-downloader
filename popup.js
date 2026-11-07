@@ -387,7 +387,7 @@ function renderDownloadManager(downloads) {
           const selectedTaskId = getSelectedTaskId();
           const task = await getTask(selectedTaskId);
 
-          if (task?.status !== "cancelled" || !task.url) {
+          if (!["cancelled", "interrupted"].includes(task?.status) || !task.url) {
             throw new Error("此任務無法重新下載");
           }
 
@@ -457,7 +457,8 @@ function renderDownloadManager(downloads) {
 
     const statusLabels = {
       downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
-      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`
+      failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
+      interrupted: "下載已中斷，可手動繼續下載",
     };
 
     view.status.textContent =
@@ -476,10 +477,12 @@ function renderDownloadManager(downloads) {
     view.openFile.hidden =
       selectedTask.status !== "completed" || !selectedTask.filePath;
 
-    view.retry.hidden = selectedTask.status !== "cancelled";
+    view.retry.hidden = !["cancelled", "interrupted"].includes(selectedTask.status);
+    view.retry.textContent =
+      selectedTask.status === "interrupted" ? "繼續下載" : "重新下載";
 
     view.remove.hidden =
-      !["completed", "failed", "cancelled"].includes(selectedTask.status);
+      !["completed", "failed", "cancelled", "interrupted"].includes(selectedTask.status);
 
     view.button.textContent =
       selectedTask.status === "paused" ? "繼續" : "暫停";
@@ -583,9 +586,6 @@ async function loadVideos() {
 
   const videos = response?.videos || [];
 
-  document.getElementById("videoCount").textContent =
-    `${videos.length} 個影片`;
-
   container.replaceChildren();
 
   if (videos.length === 0) {
@@ -642,9 +642,6 @@ async function loadVideos() {
         taskViews.delete(url);
 
         const count = container.querySelectorAll(".video").length;
-
-        document.getElementById("videoCount").textContent =
-          `${count} 個影片`;
 
         if (count === 0) {
           container.textContent = "尚未偵測到影片，請先播放影片";
@@ -756,20 +753,22 @@ async function loadVideos() {
           ? await getTask(view.taskId)
           : null;
 
-        if (!currentTask ||
-            ["completed", "failed", "cancelled"].includes(currentTask.status)) {
+        if (
+          !currentTask ||
+          ["completed", "failed", "cancelled", "interrupted"].includes(currentTask.status)
+        ) {
           const result = await chrome.runtime.sendMessage({
-          type: "START_DOWNLOAD",
-          ...(currentTask?.status === "cancelled"
-            ? { taskId: view.taskId }
-            : {}),
-          url,
-          title: pageTitle || videoMetadata?.title,
-          height: quality.hidden
-            ? videoMetadata?.height
-            : Number(quality.selectedOptions[0].textContent.replace("p", "")),
-          formatId: quality.hidden ? null : quality.value
-        });
+            type: "START_DOWNLOAD",
+            ...(["cancelled", "interrupted"].includes(currentTask?.status)
+              ? { taskId: view.taskId }
+              : {}),
+            url,
+            title: pageTitle || videoMetadata?.title,
+            height: quality.hidden
+              ? videoMetadata?.height
+              : Number(quality.selectedOptions[0].textContent.replace("p", "")),
+            formatId: quality.hidden ? null : quality.value
+          });
 
           if (!result?.success) {
             throw new Error(result?.message || "無法建立下載任務");

@@ -78,20 +78,22 @@ const downloadHistoryReady = chrome.storage.local
   .get(DOWNLOAD_HISTORY_KEY)
   .then(({ downloadHistory = [] }) => {
     for (const [taskId, task] of downloadHistory) {
-      if (["completed", "failed", "cancelled"].includes(task.status)) {
-        downloads.set(taskId, task);
-      }
+      if (downloads.has(taskId)) continue;
+
+      downloads.set(taskId, {
+        ...task,
+        status: ["starting", "downloading", "paused"].includes(task.status)
+          ? "interrupted"
+          : task.status
+      });
     }
   });
 
 async function saveDownloadHistory() {
   await downloadHistoryReady;
-  const history = [...downloads.entries()].filter(([, task]) =>
-    ["completed", "failed", "cancelled"].includes(task.status)
-  );
 
   return chrome.storage.local.set({
-    [DOWNLOAD_HISTORY_KEY]: history
+    [DOWNLOAD_HISTORY_KEY]: [...downloads.entries()]
   });
 }
 
@@ -129,11 +131,12 @@ function connectHost() {
         task.status = message.success
           ? "downloading"
           : task.retrying
-            ? "cancelled"
+            ? task.previousStatus
             : "failed";
 
         task.message = message.message;
         delete task.retrying;
+        delete task.previousStatus;
 
         if (!message.success) {
           saveDownloadHistory().catch(console.error);
@@ -235,7 +238,10 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "REMOVE_DOWNLOAD") {
       const task = downloads.get(message.taskId);
 
-      if (!task || !["completed", "failed", "cancelled"].includes(task.status)) {
+      if (
+        !task ||
+        !["completed", "failed", "cancelled", "interrupted"].includes(task.status)
+      ) {
         sendResponse({
           success: false,
           message: "只能移除已結束的下載任務"
@@ -293,10 +299,13 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "START_DOWNLOAD") {
       const oldTask = downloads.get(requestId);
 
-      if (message.taskId && oldTask?.status !== "cancelled") {
+      if (
+        message.taskId &&
+        !["cancelled", "interrupted"].includes(oldTask?.status)
+      ) {
         sendResponse({
           success: false,
-          message: "只有已取消的任務可以重新下載"
+          message: "只有已取消或中斷的任務可以重新下載"
         });
         return false;
       }
@@ -319,7 +328,8 @@ chrome.runtime.onMessage.addListener(
         speed: null,
         eta: null,
         filePath: null,
-        retrying: Boolean(message.taskId)
+        retrying: Boolean(message.taskId),
+        previousStatus: oldTask?.status
       });
 
       saveDownloadHistory().catch(console.error);
