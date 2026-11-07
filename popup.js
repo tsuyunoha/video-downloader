@@ -583,9 +583,6 @@ async function loadVideos() {
 
   const videos = response?.videos || [];
 
-  document.getElementById("videoCount").textContent =
-    `${videos.length} 個影片`;
-
   container.replaceChildren();
 
   if (videos.length === 0) {
@@ -642,9 +639,6 @@ async function loadVideos() {
         taskViews.delete(url);
 
         const count = container.querySelectorAll(".video").length;
-
-        document.getElementById("videoCount").textContent =
-          `${count} 個影片`;
 
         if (count === 0) {
           container.textContent = "尚未偵測到影片，請先播放影片";
