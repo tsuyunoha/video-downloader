@@ -5,10 +5,52 @@ import sys
 import threading
 import ctypes
 import re
+import tkinter as tk
+from tkinter import filedialog
 from pathlib import Path
 from urllib.parse import urlparse
 
-DOWNLOAD_DIR = Path(r"E:\1Download")
+DEFAULT_DOWNLOAD_DIR = Path(r"E:\1Download")
+SETTINGS_FILE = Path(__file__).resolve().parent / "settings.json"
+
+
+def get_download_dir():
+    if SETTINGS_FILE.exists():
+        settings = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        path = settings.get("downloadDir")
+        if isinstance(path, str) and Path(path).is_dir():
+            return Path(path)
+
+    return DEFAULT_DOWNLOAD_DIR
+
+
+def choose_download_dir():
+    current_dir = get_download_dir()
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+
+    try:
+        selected = filedialog.askdirectory(
+            title="選擇下載位置",
+            initialdir=str(current_dir),
+            parent=root,
+            mustexist=True
+        )
+    finally:
+        root.destroy()
+
+    if not selected:
+        return True, "已取消選擇", str(current_dir)
+
+    SETTINGS_FILE.write_text(
+        json.dumps({"downloadDir": selected}, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+
+    return True, "下載位置已更新", selected
+
 OUTPUT_FORMAT = "%(title)s [%(resolution)s].%(ext)s"
 YT_DLP = r"C:\Users\Public\AppData\Local\Microsoft\WinGet\Packages\yt-dlp.yt-dlp_Microsoft.Winget.Source_8wekyb3d8bbwe\yt-dlp.exe"
 
@@ -154,21 +196,18 @@ def download_in_background(task_id):
         title = task["title"]
         height = task["height"]
         format_id = task["format_id"]
+        download_dir = task["download_dir"]
         referer = task["referer"]
 
     output_format = OUTPUT_FORMAT
 
     if isinstance(title, str) and title.strip():
-        filename = title.strip()
-
-        if isinstance(height, int) and height > 0:
-            filename += f" [{height}p]"
-
-        output_format = filename.replace("%", "%%") + ".%(ext)s"
+        filename = title.strip().replace("%", "%%")
+        output_format = filename + " [%(resolution)s].%(ext)s"
 
     command = [
         YT_DLP,
-        "-P", str(DOWNLOAD_DIR),
+        "-P", str(download_dir),
         "-o", output_format,
         "--newline",
         "--print", "after_move:FILEPATH:%(filepath)s",
@@ -183,7 +222,7 @@ def download_in_background(task_id):
         command[1:1] = ["-f", str(format_id)]
 
     try:
-        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        download_dir.mkdir(parents=True, exist_ok=True)
 
         stderr = ""
         file_path = None
@@ -336,6 +375,7 @@ def start_task(task_id, url, title=None, height=None, format_id=None, referer=No
             "title": title,
             "height": height,
             "format_id": format_id,
+            "download_dir": get_download_dir(),
             "referer": (
                 referer
                 if isinstance(referer, str)
@@ -494,6 +534,17 @@ def main():
                 "success": success,
                 "message": text,
                 "metadata": metadata
+            })
+
+        elif message_type == "CHOOSE_DOWNLOAD_DIR":
+            success, text, path = choose_download_dir()
+
+            send_message({
+                "type": "DOWNLOAD_DIR_RESULT",
+                "requestId": request_id,
+                "success": success,
+                "message": text,
+                "downloadDir": path
             })
 
         elif message_type == "OPEN_FILE":

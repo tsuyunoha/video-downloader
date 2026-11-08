@@ -717,8 +717,18 @@ async function loadVideos() {
       // 保留預設名稱
     }
 
-    title.textContent = pageTitle || filename;
+    const baseTitle = pageTitle || filename;
 
+    function updateVideoTitle() {
+      const selected = quality.selectedOptions[0];
+      const resolution = selected?.dataset.resolution;
+
+      title.textContent = resolution
+        ? `${baseTitle} [${resolution}].mp4`
+        : baseTitle;
+    }
+
+    title.textContent = baseTitle;
     title.title = url;
 
     const type = document.createElement("span");
@@ -762,11 +772,6 @@ async function loadVideos() {
     });
 
     header.append(type, remove);
-
-    const link = document.createElement("div");
-    link.className = "url";
-    link.textContent = url;
-    link.title = url;
 
     const {
       actions,
@@ -878,7 +883,7 @@ async function loadVideos() {
             title: pageTitle || videoMetadata?.title,
             height: quality.hidden
               ? videoMetadata?.height
-              : Number(quality.selectedOptions[0].textContent.replace("p", "")),
+              : Number(quality.selectedOptions[0].dataset.height),
             formatId: quality.hidden ? null : quality.value
           });
 
@@ -921,7 +926,7 @@ async function loadVideos() {
       }
     });
 
-    item.append(header, link, actions, progressTrack, footer);
+    item.append(header, actions, progressTrack, footer);
     container.appendChild(item);
 
     if (needsQuality) {
@@ -975,13 +980,23 @@ async function loadVideos() {
           const option = document.createElement("option");
 
           option.value = format.format_id;
-          option.textContent = `${format.height}p`;
+          option.dataset.height = format.height;
+
+          const resolution = format.width && format.height
+            ? `${format.width}x${format.height}`
+            : null;
+
+          option.textContent = resolution || `${format.height}p`;
+          option.dataset.resolution = resolution || "";
 
           quality.appendChild(option);
         }
 
         quality.selectedIndex = 0;
         quality.hidden = false;
+
+        quality.addEventListener("change", updateVideoTitle);
+        updateVideoTitle();
 
         view.qualityReady = true;
         button.disabled = false;
@@ -1059,3 +1074,38 @@ setInterval(async () => {
     console.error(error);
   }
 }, 3000);
+
+// 設定選單
+const settingsButton = document.getElementById("settingsButton");
+const settingsMenu = document.getElementById("settingsMenu");
+
+const downloadLocationButton = document.getElementById("downloadLocationButton");
+
+downloadLocationButton.addEventListener("click", async () => {
+  settingsMenu.hidden = true;
+  settingsButton.setAttribute("aria-expanded", "false");
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "CHOOSE_DOWNLOAD_DIR"
+    });
+
+    if (!response?.success) {
+      alert(response?.message || "無法選擇下載位置");
+    }
+  } catch (error) {
+    alert(`無法選擇下載位置：${error.message}`);
+  }
+});
+
+settingsButton.addEventListener("click", () => {
+  settingsMenu.hidden = !settingsMenu.hidden;
+  settingsButton.setAttribute("aria-expanded", String(!settingsMenu.hidden));
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".settings-container")) {
+    settingsMenu.hidden = true;
+    settingsButton.setAttribute("aria-expanded", "false");
+  }
+});

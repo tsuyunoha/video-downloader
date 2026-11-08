@@ -54,6 +54,8 @@
 
     .video-header {
       margin-bottom: 8px;
+      padding-right: 24px;
+      align-items: flex-start;
     }
 
     .type {
@@ -64,19 +66,9 @@
 
     .video-title {
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      white-space: normal;
       font-weight: 500;
-    }
-
-    .url {
-      margin-bottom: 12px;
-      color: #aaaab5;
-      font-size: 11px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     .progress-track {
@@ -245,11 +237,134 @@
       opacity: 0.45;
       cursor: not-allowed;
     }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .shortcut-hint {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      color: #a0a0aa;
+      cursor: help;
+      user-select: none;
+    }
+
+    .shortcut-hint:hover {
+      color: #d0d0d8;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .settings-container {
+      position: relative;
+    }
+
+    .settings-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: #a0a0aa;
+      cursor: pointer;
+    }
+
+    .settings-button:hover {
+      color: #d0d0d8;
+    }
+
+    .settings-menu {
+      position: absolute;
+      top: 32px;
+      right: 0;
+      z-index: 100;
+      min-width: 140px;
+      padding: 4px;
+      background: #33333a;
+      border: 1px solid #45454d;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px #0005;
+    }
+
+    .settings-menu[hidden] {
+      display: none;
+    }
+
+    .settings-menu button {
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #f2f2f5;
+      text-align: left;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .settings-menu button:hover {
+      background: #45454d;
+    }
   </style>
 </head>
 <body>
   <header>
     <h2>Video Downloader</h2>
+
+    <div class="header-actions">
+      <span
+        class="shortcut-hint"
+        title="Ctrl + Q：直接下載目前網頁的最佳畫質影片，無須開啟下載視窗"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round"
+            aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 11v5"></path>
+          <circle cx="12" cy="8" r="0.8"
+                  fill="currentColor" stroke="none"></circle>
+        </svg>
+      </span>
+
+      <div class="settings-container">
+        <button
+          id="settingsButton"
+          class="settings-button"
+          type="button"
+          title="設定"
+          aria-label="設定"
+          aria-expanded="false"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+            <path d="M12 2.5 14 4l2.4-.5 1 2.3 2.3 1-.5 2.4 1.5 2-1.5 2 .5 2.4-2.3 1-1 2.3L14 18.5 12 20l-2-1.5-2.4.5-1-2.3-2.3-1 .5-2.4-1.5-2 1.5-2-.5-2.4 2.3-1 1-2.3L10 4Z"/>
+            <circle cx="12" cy="11.25" r="3"/>
+          </svg>
+        </button>
+
+        <div id="settingsMenu" class="settings-menu" hidden>
+          <button id="downloadLocationButton" type="button">
+            下載位置
+          </button>
+        </div>
+      </div>
+    </div>
   </header>
 
   <div id="videos"></div>

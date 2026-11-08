@@ -224,7 +224,8 @@ function connectHost() {
       message.type !== "DOWNLOAD_CONTROL" &&
       message.type !== "PONG" &&
       message.type !== "METADATA_RESULT" &&
-      message.type !== "OPEN_FILE_RESULT"
+      message.type !== "OPEN_FILE_RESULT" &&
+      message.type !== "DOWNLOAD_DIR_RESULT"
     ) {
       return;
     }
@@ -319,7 +320,8 @@ chrome.runtime.onMessage.addListener(
       message.type !== "RESUME_DOWNLOAD" &&
       message.type !== "CANCEL_DOWNLOAD" &&
       message.type !== "GET_METADATA" &&
-      message.type !== "OPEN_FILE"
+      message.type !== "OPEN_FILE" &&
+      message.type !== "CHOOSE_DOWNLOAD_DIR"
     ) {
       return false;
     }
@@ -393,7 +395,8 @@ chrome.runtime.onMessage.addListener(
       RESUME_DOWNLOAD: "RESUME",
       CANCEL_DOWNLOAD: "CANCEL",
       GET_METADATA: "GET_METADATA",
-      OPEN_FILE: "OPEN_FILE"
+      OPEN_FILE: "OPEN_FILE",
+      CHOOSE_DOWNLOAD_DIR: "CHOOSE_DOWNLOAD_DIR"
     };
 
     connectHost().postMessage({
