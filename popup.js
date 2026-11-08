@@ -1074,3 +1074,19 @@ setInterval(async () => {
     console.error(error);
   }
 }, 3000);
+
+// 設定選單
+const settingsButton = document.getElementById("settingsButton");
+const settingsMenu = document.getElementById("settingsMenu");
+
+settingsButton.addEventListener("click", () => {
+  settingsMenu.hidden = !settingsMenu.hidden;
+  settingsButton.setAttribute("aria-expanded", String(!settingsMenu.hidden));
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".settings-container")) {
+    settingsMenu.hidden = true;
+    settingsButton.setAttribute("aria-expanded", "false");
+  }
+});
