@@ -571,8 +571,15 @@ async function refreshDownloads() {
   }
 }
 
+let loadingVideos = false;
+
 async function loadVideos() {
-  const container = document.getElementById("videos");
+  if (loadingVideos) return;
+
+  loadingVideos = true;
+
+  try {
+    const container = document.getElementById("videos");
 
   let videoMetadata = null;
   let metadataPromise = Promise.resolve();
@@ -952,6 +959,9 @@ async function loadVideos() {
       }
     }).catch(console.error);
   }
+  } finally {
+    loadingVideos = false;
+  }
 }
 
 async function getTask(taskId) {
@@ -967,6 +977,28 @@ async function getTask(taskId) {
 loadVideos();
 refreshDownloads().catch(console.error);
 
-setInterval(() => {
-  refreshDownloads().catch(console.error);
-}, 1000);
+setInterval(async () => {
+  try {
+    await refreshDownloads();
+
+    if (taskViews.size > 0) return;
+
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    });
+
+    if (!tab) return;
+
+    const response = await chrome.runtime.sendMessage({
+      type: "GET_VIDEOS",
+      tabId: tab.id
+    });
+
+    if (response?.videos?.length) {
+      await loadVideos();
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}, 3000);
