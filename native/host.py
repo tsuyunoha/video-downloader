@@ -159,12 +159,8 @@ def download_in_background(task_id):
     output_format = OUTPUT_FORMAT
 
     if isinstance(title, str) and title.strip():
-        filename = title.strip()
-
-        if isinstance(height, int) and height > 0:
-            filename += f" [{height}p]"
-
-        output_format = filename.replace("%", "%%") + ".%(ext)s"
+        filename = title.strip().replace("%", "%%")
+        output_format = filename + " [%(resolution)s].%(ext)s"
 
     command = [
         YT_DLP,
