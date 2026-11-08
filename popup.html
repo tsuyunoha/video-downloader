@@ -237,11 +237,47 @@
       opacity: 0.45;
       cursor: not-allowed;
     }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .shortcut-hint {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      color: #a0a0aa;
+      cursor: help;
+      user-select: none;
+    }
+
+    .shortcut-hint:hover {
+      color: #d0d0d8;
+    }
   </style>
 </head>
 <body>
   <header>
     <h2>Video Downloader</h2>
+
+    <span
+      class="shortcut-hint"
+      title="Ctrl + Q：直接下載目前網頁的最佳畫質影片，無須開啟下載視窗"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M12 11v5"></path>
+        <circle cx="12" cy="8" r="0.8"
+                fill="currentColor" stroke="none"></circle>
+      </svg>
+    </span>
   </header>
 
   <div id="videos"></div>
