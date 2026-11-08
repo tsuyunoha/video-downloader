@@ -209,6 +209,7 @@ def download_in_background(task_id):
         YT_DLP,
         "-P", str(download_dir),
         "-o", output_format,
+        "--merge-output-format", "mp4",
         "--newline",
         "--print", "after_move:FILEPATH:%(filepath)s",
         "--progress",
@@ -219,7 +220,21 @@ def download_in_background(task_id):
     ]
 
     if format_id:
-        command[1:1] = ["-f", str(format_id)]
+        hostname = urlparse(url).hostname
+
+        if hostname in (
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "youtu.be",
+            "music.youtube.com"
+        ):
+            command[1:1] = [
+                "-f",
+                f"{format_id}+ba[ext=m4a]/{format_id}+ba/{format_id}"
+            ]
+        else:
+            command[1:1] = ["-f", str(format_id)]
 
     try:
         download_dir.mkdir(parents=True, exist_ok=True)
