@@ -1,5 +1,6 @@
 const taskViews = new Map();
 const downloadViews = new Map();
+let activePageUrl = null;
 
 function formatBytes(bytes) {
   if (bytes == null || !Number.isFinite(bytes)) return "未知";
@@ -549,6 +550,9 @@ async function refreshDownloads() {
 
   const downloads = (response?.downloads || []).reverse();
 
+  const matchedTaskIds = new Set();
+  let quickDownloadMatched = false;
+
   for (const [url, view] of taskViews) {
     const selectedFormatId = view.quality.hidden
       ? null
@@ -557,7 +561,17 @@ async function refreshDownloads() {
     const matched = downloads.find(([, task]) =>
       getDownloadGroupKey(task.url) === getDownloadGroupKey(url) &&
       (task.formatId ?? null) === selectedFormatId
-    );
+    ) || (!quickDownloadMatched && downloads.find(([, task]) =>
+      task.quickDownload && task.referer === activePageUrl
+    ));
+
+    if (matched) {
+      matchedTaskIds.add(matched[0]);
+
+      if (matched[1].quickDownload) {
+        quickDownloadMatched = true;
+      }
+    }
 
     const task = matched
       ? { ...matched[1], taskId: matched[0] }
@@ -582,7 +596,9 @@ async function refreshDownloads() {
   );
 
   const remainingDownloads = downloads.filter(
-    ([, task]) => !visibleVideoUrls.has(getDownloadGroupKey(task.url))
+    ([taskId, task]) =>
+      !matchedTaskIds.has(taskId) &&
+      !visibleVideoUrls.has(getDownloadGroupKey(task.url))
   );
 
   renderDownloadManager(remainingDownloads);
@@ -610,6 +626,8 @@ async function loadVideos() {
     container.textContent = "找不到目前分頁";
     return;
   }
+
+  activePageUrl = tab.url;
 
   const pageTitle = tab.title
     ?.replace(/ - Pornhub\.com$/i, "")

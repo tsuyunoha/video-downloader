@@ -587,6 +587,7 @@ function sendNativeRequest(message) {
           title: message.title,
           height: message.height,
           formatId: message.formatId,
+          quickDownload: true,
           status: "starting",
           message: "正在建立下載任務...",
           percent: 0,
