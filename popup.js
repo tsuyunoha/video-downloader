@@ -1079,6 +1079,25 @@ setInterval(async () => {
 const settingsButton = document.getElementById("settingsButton");
 const settingsMenu = document.getElementById("settingsMenu");
 
+const downloadLocationButton = document.getElementById("downloadLocationButton");
+
+downloadLocationButton.addEventListener("click", async () => {
+  settingsMenu.hidden = true;
+  settingsButton.setAttribute("aria-expanded", "false");
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "CHOOSE_DOWNLOAD_DIR"
+    });
+
+    if (!response?.success) {
+      alert(response?.message || "無法選擇下載位置");
+    }
+  } catch (error) {
+    alert(`無法選擇下載位置：${error.message}`);
+  }
+});
+
 settingsButton.addEventListener("click", () => {
   settingsMenu.hidden = !settingsMenu.hidden;
   settingsButton.setAttribute("aria-expanded", String(!settingsMenu.hidden));

@@ -5,6 +5,7 @@ __pycache__/
 # PyInstaller
 native/build/
 native/dist/
+native/settings.json
 *.spec
 
 # Local environment
