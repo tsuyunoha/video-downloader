@@ -1,6 +1,13 @@
 const videos = new Map();
 const dismissedVideos = new Map();
 
+function cleanVideoTitle(title = "") {
+  return title
+    .replace(/^\(\d+\)\s*/, "")
+    .split(/\s+[–-]\s+/)[0]
+    .trim();
+}
+
 function getVideoGroupKey(url) {
   const youtubeMatch = url.match(
     /^https:\/\/manifest\.googlevideo\.com\/api\/manifest\/hls_(?:playlist|variant)\/.*?\/id\/([^/]+)\//i
@@ -640,7 +647,7 @@ async function quickDownload(tab) {
     await startQuickDownload({
       tabId: tab.id,
       pageUrl: url,
-      title: tab.title
+      title: cleanVideoTitle(tab.title)
     }, url);
   } catch (error) {
     console.error("[Quick Download] 下載失敗：", error);

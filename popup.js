@@ -2,6 +2,13 @@ const taskViews = new Map();
 const downloadViews = new Map();
 let activePageUrl = null;
 
+function cleanVideoTitle(title = "") {
+  return title
+    .replace(/^\(\d+\)\s*/, "")
+    .split(/\s+[–-]\s+/)[0]
+    .trim();
+}
+
 function formatBytes(bytes) {
   if (bytes == null || !Number.isFinite(bytes)) return "未知";
 
@@ -629,10 +636,7 @@ async function loadVideos() {
 
   activePageUrl = tab.url;
 
-  const pageTitle = tab.title
-    ?.replace(/ - Pornhub\.com$/i, "")
-    .replace(/ - Jable\.TV.*$/i, "")
-    .trim();
+  const pageTitle = cleanVideoTitle(tab.title);
 
   showDetectionCard(pageTitle);
 
