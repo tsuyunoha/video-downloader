@@ -119,6 +119,29 @@ function createVideoHeader() {
   return { header, title };
 }
 
+function showDetectionCard(title, message = "正在偵測影片...") {
+  const container = document.getElementById("videos");
+
+  let card = document.getElementById("detection-card");
+
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "detection-card";
+    card.className = "video";
+
+    const { header } = createVideoHeader();
+
+    const status = document.createElement("div");
+    status.className = "download-state";
+
+    card.append(header, status);
+    container.prepend(card);
+  }
+
+  card.querySelector(".video-title").textContent = title || "未命名影片";
+  card.querySelector(".download-state").textContent = message;
+}
+
 async function sendDownloadAction(type, taskId) {
   const response = await chrome.runtime.sendMessage({
     type,
@@ -563,12 +586,6 @@ async function refreshDownloads() {
   );
 
   renderDownloadManager(remainingDownloads);
-
-  const container = document.getElementById("videos");
-
-  if (container.children.length === 0) {
-    container.textContent = "尚未偵測到影片，請嘗試播放影片";
-  }
 }
 
 let loadingVideos = false;
@@ -599,6 +616,8 @@ async function loadVideos() {
     .replace(/ - Jable\.TV.*$/i, "")
     .trim();
 
+  showDetectionCard(pageTitle);
+
   const pageMetadata = tab.url?.startsWith("http")
     ? await chrome.runtime.sendMessage({
         type: "GET_METADATA",
@@ -612,6 +631,10 @@ async function loadVideos() {
     : [];
 
   const useDirectUrl = directFormats.length > 0;
+
+  if (!useDirectUrl) {
+    showDetectionCard(pageTitle, "正在嘗試其他偵測方式...");
+  }
 
   const response = useDirectUrl
     ? null
@@ -639,10 +662,21 @@ async function loadVideos() {
     ).values()
   ];
 
-  container.replaceChildren();
+  if (uniqueVideos.length > 0) {
+    document.getElementById("detection-card")?.remove();
 
-  if (videos.length === 0) {
-    container.textContent = "";
+    for (const view of taskViews.values()) {
+      view.item.remove();
+    }
+
+    taskViews.clear();
+  }
+
+  if (uniqueVideos.length === 0) {
+    showDetectionCard(
+      pageTitle,
+      "尚未偵測到影片，請嘗試播放影片"
+    );
   }
 
   uniqueVideos.forEach((url) => {
@@ -749,6 +783,7 @@ async function loadVideos() {
     footer.append(status, speed);
 
     const view = {
+      item,
       taskId: null,
       title,
       button,
