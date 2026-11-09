@@ -4,7 +4,7 @@ const dismissedVideos = new Map();
 function cleanVideoTitle(title = "") {
   return title
     .replace(/^\(\d+\)\s*/, "")
-    .split(/\s+[–-]\s+/)[0]
+    .replace(/\s+[-–]\s+YouTube$/i, "")
     .trim();
 }
 
@@ -81,6 +81,55 @@ const pendingRequests = new Map();
 const downloads = new Map();
 const DOWNLOAD_HISTORY_KEY = "downloadHistory";
 
+let hasUnseenCompletion = false;
+let iconUpdateId = 0;
+
+async function updateDownloadBadge() {
+  const updateId = ++iconUpdateId;
+
+  const isDownloading = [...downloads.values()].some(
+    (task) => ["starting", "downloading"].includes(task.status)
+  );
+
+  const color = isDownloading
+    ? "#E53935"
+    : hasUnseenCompletion
+      ? "#43A047"
+      : null;
+
+  await chrome.action.setBadgeText({ text: "" });
+
+  if (!color) {
+    await chrome.action.setIcon({
+      path: "icons/icon16.png"
+    });
+    return;
+  }
+
+  const response = await fetch(
+    chrome.runtime.getURL("icons/icon16.png")
+  );
+
+  const bitmap = await createImageBitmap(await response.blob());
+
+  const canvas = new OffscreenCanvas(16, 16);
+  const ctx = canvas.getContext("2d");
+
+  ctx.drawImage(bitmap, 0, 0, 16, 16);
+  bitmap.close();
+
+  ctx.beginPath();
+  ctx.arc(13, 13, 3, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  if (updateId !== iconUpdateId) return;
+
+  await chrome.action.setIcon({
+    imageData: ctx.getImageData(0, 0, 16, 16)
+  });
+}
+
 const downloadHistoryReady = chrome.storage.local
   .get(DOWNLOAD_HISTORY_KEY)
   .then(({ downloadHistory = [] }) => {
@@ -94,6 +143,7 @@ const downloadHistoryReady = chrome.storage.local
           : task.status
       });
     }
+    updateDownloadBadge();
   });
 
 async function saveDownloadHistory() {
@@ -138,6 +188,12 @@ function connectHost() {
             ? "正在嘗試其他下載來源..."
             : message.message;
         task.filePath = message.success ? message.filePath : null;
+
+        if (message.success) {
+          hasUnseenCompletion = true;
+        }
+
+        updateDownloadBadge();
         saveDownloadHistory().catch(console.error);
       }
 
@@ -175,6 +231,8 @@ function connectHost() {
         delete task.retrying;
         delete task.previousStatus;
 
+        updateDownloadBadge();
+
         if (!message.success) {
           saveDownloadHistory().catch(console.error);
 
@@ -198,6 +256,8 @@ function connectHost() {
       if (task) {
         task.status = message.status;
         task.message = message.message;
+
+        updateDownloadBadge();
 
         if (message.status === "cancelled") {
           saveDownloadHistory().catch(console.error);
@@ -282,6 +342,25 @@ chrome.runtime.onMessage.addListener(
 
       sendResponse({ success: true });
       return false;
+    }
+
+    if (message.type === "CLEAR_COMPLETED_DOWNLOADS") {
+      for (const [taskId, task] of downloads) {
+        if (task.status === "completed") {
+          downloads.delete(taskId);
+        }
+      }
+
+      saveDownloadHistory().then(() => {
+        sendResponse({ success: true });
+      }).catch((error) => {
+        sendResponse({
+          success: false,
+          message: error.message
+        });
+      });
+
+      return true;
     }
 
     if (message.type === "REMOVE_DOWNLOAD") {
@@ -383,6 +462,7 @@ chrome.runtime.onMessage.addListener(
         previousStatus: oldTask?.status
       });
 
+      updateDownloadBadge();
       saveDownloadHistory().catch(console.error);
     }
 
@@ -560,6 +640,8 @@ async function retryQuickDownload(quick) {
     if (task) {
       task.status = "failed";
       task.message = "所有下載來源均無法使用";
+
+      updateDownloadBadge();
       saveDownloadHistory().catch(console.error);
     }
   }
@@ -608,6 +690,7 @@ function sendNativeRequest(message) {
           filePath: null
         });
 
+        updateDownloadBadge();
         saveDownloadHistory().catch(console.error);
       }
 
@@ -667,4 +750,11 @@ chrome.commands.onCommand.addListener(async (command) => {
   });
 
   await quickDownload(tab);
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "download-popup") return;
+
+  hasUnseenCompletion = false;
+  updateDownloadBadge();
 });

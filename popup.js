@@ -1,3 +1,4 @@
+chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
 const downloadViews = new Map();
 let activePageUrl = null;
@@ -5,7 +6,7 @@ let activePageUrl = null;
 function cleanVideoTitle(title = "") {
   return title
     .replace(/^\(\d+\)\s*/, "")
-    .split(/\s+[–-]\s+/)[0]
+    .replace(/\s+[-–]\s+YouTube$/i, "")
     .trim();
 }
 
@@ -485,21 +486,27 @@ function renderDownloadManager(downloads) {
       ([id]) => id === view.quality.value
     )?.[1];
 
-    view.title.textContent = selectedTask.title
-      ? selectedTask.title
-      : selectedTask.url.split("/").pop().split("?")[0];
+    const title = selectedTask.title
+      || selectedTask.url.split("/").pop().split("?")[0];
+
+    view.title.textContent = selectedTask.filePath
+      ? selectedTask.filePath.split(/[\\/]/).pop()
+      : selectedTask.height
+        ? `${title} [${selectedTask.height}p].mp4`
+        : title;
 
     const percent = getDownloadPercent(selectedTask) ?? 0;
 
     const statusLabels = {
       downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
+      completed: `下載完成 · ${formatBytes(selectedTask.total)}`,
       failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
       interrupted: "下載已中斷，可手動繼續下載",
     };
 
     view.status.textContent =
-      getDownloadStatusLabel(selectedTask.status) ??
       statusLabels[selectedTask.status] ??
+      getDownloadStatusLabel(selectedTask.status) ??
       "未知狀態";
 
     updateProgressBar(view.bar, getDownloadPercent(selectedTask));
@@ -1074,6 +1081,25 @@ setInterval(async () => {
     console.error(error);
   }
 }, 3000);
+
+const clearCompletedButton = document.getElementById("clearCompletedButton");
+
+clearCompletedButton.addEventListener("click", async () => {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "CLEAR_COMPLETED_DOWNLOADS"
+    });
+
+    if (!response?.success) {
+      alert(response?.message || "清除下載紀錄失敗");
+      return;
+    }
+
+    location.reload();
+  } catch (error) {
+    alert(`清除下載紀錄失敗：${error.message}`);
+  }
+});
 
 // 設定選單
 const settingsButton = document.getElementById("settingsButton");
