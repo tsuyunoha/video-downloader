@@ -4,7 +4,7 @@ const dismissedVideos = new Map();
 function cleanVideoTitle(title = "") {
   return title
     .replace(/^\(\d+\)\s*/, "")
-    .split(/\s+[–-]\s+/)[0]
+    .replace(/\s+[-–]\s+YouTube$/i, "")
     .trim();
 }
 
