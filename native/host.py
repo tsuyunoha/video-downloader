@@ -78,12 +78,12 @@ def parse_progress(line):
     if not line.startswith("PROGRESS:"):
         return None
 
-    values = line.removeprefix("PROGRESS:").strip().split("|", 4)
+    values = line.removeprefix("PROGRESS:").strip().split("|", 5)
 
-    if len(values) != 5:
+    if len(values) != 6:
         return None
 
-    percent, downloaded, total, speed, eta = values
+    percent, downloaded, total, estimated_total, speed, eta = values
 
     def number(value):
         try:
@@ -94,7 +94,7 @@ def parse_progress(line):
     return {
         "percent": number(percent.strip().replace("%", "")),
         "downloaded": number(downloaded),
-        "total": number(total),
+        "total": number(total) or number(estimated_total),
         "speed": number(speed),
         "eta": number(eta)
     }
@@ -214,7 +214,7 @@ def download_in_background(task_id):
         "--print", "after_move:FILEPATH:%(filepath)s",
         "--progress",
         "--progress-template",
-        "download:PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s",
+        "download:PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
         "--",
         url
     ]

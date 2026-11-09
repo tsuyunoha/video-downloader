@@ -499,13 +499,14 @@ function renderDownloadManager(downloads) {
 
     const statusLabels = {
       downloading: `下載中 · ${percent.toFixed(1)}% · ${formatBytes(selectedTask.downloaded)} / ${formatBytes(selectedTask.total)} · ${formatBytes(selectedTask.speed)}/s`,
+      completed: `下載完成 · ${formatBytes(selectedTask.total)}`,
       failed: `下載失敗：${selectedTask.message || "未知錯誤"}`,
       interrupted: "下載已中斷，可手動繼續下載",
     };
 
     view.status.textContent =
-      getDownloadStatusLabel(selectedTask.status) ??
       statusLabels[selectedTask.status] ??
+      getDownloadStatusLabel(selectedTask.status) ??
       "未知狀態";
 
     updateProgressBar(view.bar, getDownloadPercent(selectedTask));
