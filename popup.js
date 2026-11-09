@@ -1082,6 +1082,25 @@ setInterval(async () => {
   }
 }, 3000);
 
+const clearCompletedButton = document.getElementById("clearCompletedButton");
+
+clearCompletedButton.addEventListener("click", async () => {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "CLEAR_COMPLETED_DOWNLOADS"
+    });
+
+    if (!response?.success) {
+      alert(response?.message || "清除下載紀錄失敗");
+      return;
+    }
+
+    location.reload();
+  } catch (error) {
+    alert(`清除下載紀錄失敗：${error.message}`);
+  }
+});
+
 // 設定選單
 const settingsButton = document.getElementById("settingsButton");
 const settingsMenu = document.getElementById("settingsMenu");

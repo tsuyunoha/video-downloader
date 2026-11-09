@@ -344,6 +344,25 @@ chrome.runtime.onMessage.addListener(
       return false;
     }
 
+    if (message.type === "CLEAR_COMPLETED_DOWNLOADS") {
+      for (const [taskId, task] of downloads) {
+        if (task.status === "completed") {
+          downloads.delete(taskId);
+        }
+      }
+
+      saveDownloadHistory().then(() => {
+        sendResponse({ success: true });
+      }).catch((error) => {
+        sendResponse({
+          success: false,
+          message: error.message
+        });
+      });
+
+      return true;
+    }
+
     if (message.type === "REMOVE_DOWNLOAD") {
       const task = downloads.get(message.taskId);
 
