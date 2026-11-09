@@ -485,9 +485,14 @@ function renderDownloadManager(downloads) {
       ([id]) => id === view.quality.value
     )?.[1];
 
-    view.title.textContent = selectedTask.title
-      ? selectedTask.title
-      : selectedTask.url.split("/").pop().split("?")[0];
+    const title = selectedTask.title
+      || selectedTask.url.split("/").pop().split("?")[0];
+
+    view.title.textContent = selectedTask.filePath
+      ? selectedTask.filePath.split(/[\\/]/).pop()
+      : selectedTask.height
+        ? `${title} [${selectedTask.height}p].mp4`
+        : title;
 
     const percent = getDownloadPercent(selectedTask) ?? 0;
 
