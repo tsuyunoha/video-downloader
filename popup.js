@@ -1,3 +1,4 @@
+chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
 const downloadViews = new Map();
 let activePageUrl = null;
