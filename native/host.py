@@ -198,8 +198,17 @@ def download_in_background(task_id):
         format_id = task["format_id"]
         download_dir = task["download_dir"]
         referer = task["referer"]
+        cookie = task["cookie"]
 
     output_format = OUTPUT_FORMAT
+
+    if (
+        (urlparse(url).hostname or "").endswith(".v.anime1.me")
+        and isinstance(title, str)
+        and title.strip()
+    ):
+        safe_title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title.strip())
+        output_format = f"{safe_title} [%(resolution)s].%(ext)s"
 
     command = [
         YT_DLP,
@@ -214,6 +223,11 @@ def download_in_background(task_id):
         "--",
         url
     ]
+
+    if cookie:
+        command[1:1] = [
+            "--add-header", f"Cookie:{cookie}"
+        ]
 
     if format_id:
         hostname = urlparse(url).hostname
@@ -365,7 +379,7 @@ def stop_process(process):
         creationflags=subprocess.CREATE_NO_WINDOW
     )
 
-def start_task(task_id, url, title=None, height=None, format_id=None, referer=None):
+def start_task(task_id, url, title=None, height=None, format_id=None, referer=None, cookie=None):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址"
 
@@ -394,6 +408,7 @@ def start_task(task_id, url, title=None, height=None, format_id=None, referer=No
                 and urlparse(referer).netloc
                 else None
             ),
+            "cookie": cookie if isinstance(cookie, str) else None,
             "status": "downloading",
             "process": None,
             "thread": None
@@ -578,7 +593,8 @@ def main():
                 message.get("title"),
                 message.get("height"),
                 message.get("formatId"),
-                message.get("referer")
+                message.get("referer"),
+                message.get("cookie")
             )
 
             send_message({

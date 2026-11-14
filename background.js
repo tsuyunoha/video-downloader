@@ -1,6 +1,21 @@
 const videos = new Map();
 const dismissedVideos = new Map();
 
+async function getDownloadCookie(url) {
+  const hostname = new URL(url).hostname;
+
+  if (!hostname.endsWith(".v.anime1.me")) {
+    return null;
+  }
+
+  const cookies = await chrome.cookies.getAll({ url });
+
+  return cookies
+    .filter(({ name }) => ["e", "p", "h"].includes(name))
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("; ") || null;
+}
+
 function cleanVideoTitle(title = "") {
   return title
     .replace(/^\(\d+\)\s*/, "")
@@ -479,17 +494,32 @@ chrome.runtime.onMessage.addListener(
       CHOOSE_DOWNLOAD_DIR: "CHOOSE_DOWNLOAD_DIR"
     };
 
-    connectHost().postMessage({
-      type: nativeTypes[message.type],
-      requestId,
-      taskId: message.taskId,
-      url: message.url,
-      referer: message.referer,
-      title: message.title,
-      height: message.height,
-      formatId: message.formatId,
-      filePath: message.filePath
-    });
+    (async () => {
+      try {
+        const cookie = message.type === "START_DOWNLOAD"
+          ? await getDownloadCookie(message.url)
+          : null;
+
+        connectHost().postMessage({
+          type: nativeTypes[message.type],
+          requestId,
+          taskId: message.taskId,
+          url: message.url,
+          referer: message.referer,
+          title: message.title,
+          height: message.height,
+          formatId: message.formatId,
+          filePath: message.filePath,
+          cookie
+        });
+      } catch (error) {
+        pendingRequests.delete(requestId);
+        sendResponse({
+          success: false,
+          message: error.message
+        });
+      }
+    })();
 
     return true;
   }
@@ -694,10 +724,22 @@ function sendNativeRequest(message) {
         saveDownloadHistory().catch(console.error);
       }
 
-      connectHost().postMessage({
-        ...message,
-        type: nativeTypes[message.type],
-        requestId
+      const postMessage = async () => {
+        const cookie = message.type === "START_DOWNLOAD"
+          ? await getDownloadCookie(message.url)
+          : null;
+
+        connectHost().postMessage({
+          ...message,
+          type: nativeTypes[message.type],
+          requestId,
+          cookie
+        });
+      };
+
+      postMessage().catch(error => {
+        pendingRequests.delete(requestId);
+        reject(error);
       });
     } catch (error) {
       pendingRequests.delete(requestId);
