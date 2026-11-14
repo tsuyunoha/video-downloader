@@ -724,7 +724,7 @@ async function loadVideos() {
       // 保留預設名稱
     }
 
-    const baseTitle = pageTitle || filename;
+    let baseTitle = pageTitle || filename;
 
     function updateVideoTitle() {
       const selected = quality.selectedOptions[0];
@@ -946,6 +946,11 @@ async function loadVideos() {
           });
 
       metadataRequest.then((result) => {
+        if (result?.success && result.metadata?.title) {
+          baseTitle = result.metadata.title;
+          updateVideoTitle();
+        }
+
         if (!result?.success || !result.metadata?.formats?.length) {
           const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
 
