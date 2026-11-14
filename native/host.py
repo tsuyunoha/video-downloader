@@ -208,7 +208,7 @@ def download_in_background(task_id):
         and title.strip()
     ):
         safe_title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title.strip())
-        output_format = f"{safe_title} [%(resolution)s].%(ext)s"
+        output_format = f"{safe_title}.%(ext)s"
 
     command = [
         YT_DLP,
