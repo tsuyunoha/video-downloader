@@ -20,6 +20,9 @@ function cleanVideoTitle(title = "") {
   return title
     .replace(/^\(\d+\)\s*/, "")
     .replace(/\s+[-–]\s+YouTube$/i, "")
+    .replace(/\s+[-–]\s+Anime1\.me 動畫線上看$/i, "")
+    .replace(/\s+[-–]\s+H動漫\/裏番\/線上看\s+[-–]\s+Hanime1\.me$/i, "")
+    .replace(/\s+[-–]\s+Jable\.TV\s*\|.*$/i, "")
     .trim();
 }
 
@@ -644,7 +647,7 @@ async function retryQuickDownload(quick) {
     quick.tried.add(candidate.url);
 
     try {
-      await startQuickDownload(quick, candidate.url);
+      await startQuickDownload(quick, candidate.url, null, candidate.height || null);
 
       // 備援成功啟動後，移除原始網址的失敗紀錄。
       if (quick.failedTaskId) {

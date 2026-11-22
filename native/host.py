@@ -60,6 +60,45 @@ def parse_progress(line):
         "eta": number(eta)
     }
 
+def add_video_resolution(file_path):
+    if not file_path:
+        return file_path
+
+    path = Path(file_path)
+
+    if not path.is_file():
+        return file_path
+
+    result = subprocess.run(
+        [
+            "ffprobe",
+            "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height",
+            "-of", "csv=p=0:s=x",
+            str(path)
+        ],
+        capture_output=True,
+        text=True,
+        creationflags=subprocess.CREATE_NO_WINDOW
+    )
+
+    resolution = result.stdout.strip()
+
+    if not re.fullmatch(r"\d+x\d+", resolution):
+        return file_path
+
+    new_path = path.with_name(
+        f"{path.stem} [{resolution}]{path.suffix}"
+    )
+
+    if new_path == path or new_path.exists():
+        return file_path
+
+    path.rename(new_path)
+
+    return str(new_path)
+
 def download_in_background(task_id):
     with tasks_lock:
         task = tasks[task_id]
@@ -73,16 +112,15 @@ def download_in_background(task_id):
 
     output_format = OUTPUT_FORMAT
 
-    if (
-        (urlparse(url).hostname or "").endswith(".v.anime1.me")
-        and isinstance(title, str)
-        and title.strip()
-    ):
+    if isinstance(title, str) and title.strip():
         safe_title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", title.strip())
         output_format = f"{safe_title}.%(ext)s"
+    else:
+        output_format = "%(title)s.%(ext)s"
 
     command = [
         YT_DLP,
+        "--encoding", "utf-8",
         "-P", str(download_dir),
         "-o", output_format,
         "--merge-output-format", "mp4",
@@ -142,6 +180,7 @@ def download_in_background(task_id):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
                 errors="replace",
                 creationflags=subprocess.CREATE_NO_WINDOW
             )
@@ -202,6 +241,12 @@ def download_in_background(task_id):
                 continue
 
             break
+
+        if process.returncode == 0 and file_path:
+            try:
+                file_path = add_video_resolution(file_path)
+            except OSError:
+                pass
 
         with tasks_lock:
             task["process"] = None
