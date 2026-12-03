@@ -2,7 +2,9 @@ import {
   createProgressBar,
   createVideoActions,
   createVideoHeader,
-  showDetectionCard
+  showDetectionCard,
+  populateQualityOptions,
+  updateVideoTitle
 } from "./popup-ui.js";
 
 import {
@@ -200,15 +202,6 @@ async function loadVideos() {
       }
 
       let baseTitle = pageTitle || filename;
-
-      function updateVideoTitle() {
-        const selected = quality.selectedOptions[0];
-        const resolution = selected?.dataset.resolution;
-
-        title.textContent = resolution
-          ? `${baseTitle} [${resolution}].mp4`
-          : baseTitle;
-      }
 
       title.textContent = baseTitle;
       title.title = url;
@@ -444,46 +437,13 @@ async function loadVideos() {
             return;
           }
 
-          const formats = [...result.metadata.formats].sort((a, b) => {
-            const heightDiff = (b.height || 0) - (a.height || 0);
+          populateQualityOptions(quality, result.metadata.formats);
 
-            if (heightDiff !== 0) return heightDiff;
-
-            const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
-            const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
-
-            return bHls - aHls;
+          quality.addEventListener("change", () => {
+            updateVideoTitle(title, quality, baseTitle);
           });
 
-          const uniqueFormats = [
-            ...new Map(
-              [...formats].reverse().map((format) => [format.height, format])
-            ).values()
-          ].reverse();
-
-          quality.replaceChildren();
-
-          for (const format of uniqueFormats) {
-            const option = document.createElement("option");
-
-            option.value = format.format_id;
-            option.dataset.height = format.height;
-
-            const resolution = format.width && format.height
-              ? `${format.width}x${format.height}`
-              : null;
-
-            option.textContent = resolution || `${format.height}p`;
-            option.dataset.resolution = resolution || "";
-
-            quality.appendChild(option);
-          }
-
-          quality.selectedIndex = 0;
-          quality.hidden = false;
-
-          quality.addEventListener("change", updateVideoTitle);
-          updateVideoTitle();
+          updateVideoTitle(title, quality, baseTitle);
 
           view.qualityReady = true;
           button.disabled = false;

@@ -111,3 +111,52 @@ export function showDetectionCard(
 
     card.querySelector(".download-state").textContent = message;
 }
+
+export function populateQualityOptions(quality, formats) {
+    const sortedFormats = [...formats].sort((a, b) => {
+        const heightDiff = (b.height || 0) - (a.height || 0);
+
+        if (heightDiff !== 0) return heightDiff;
+
+        const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
+        const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
+
+        return bHls - aHls;
+    });
+
+    const uniqueFormats = [
+        ...new Map(
+            [...sortedFormats].reverse().map((format) => [format.height, format])
+        ).values()
+    ].reverse();
+
+    quality.replaceChildren();
+
+    for (const format of uniqueFormats) {
+        const option = document.createElement("option");
+
+        option.value = format.format_id;
+        option.dataset.height = format.height;
+
+        const resolution = format.width && format.height
+            ? `${format.width}x${format.height}`
+            : null;
+
+        option.textContent = resolution || `${format.height}p`;
+        option.dataset.resolution = resolution || "";
+
+        quality.appendChild(option);
+    }
+
+    quality.selectedIndex = 0;
+    quality.hidden = false;
+}
+
+export function updateVideoTitle(title, quality, baseTitle) {
+    const selected = quality.selectedOptions[0];
+    const resolution = selected?.dataset.resolution;
+
+    title.textContent = resolution
+        ? `${baseTitle} [${resolution}].mp4`
+        : baseTitle;
+}
