@@ -1,3 +1,12 @@
+import {
+  createProgressBar,
+  updateProgressBar,
+  createOpenFileButton,
+  createVideoActions,
+  createVideoHeader,
+  showDetectionCard
+} from "./popup-ui.js";
+
 chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
 const downloadViews = new Map();
@@ -43,115 +52,6 @@ function getDownloadStatusLabel(status) {
   };
 
   return labels[status] ?? null;
-}
-
-function createProgressBar() {
-  const track = document.createElement("div");
-  track.className = "progress-track";
-
-  const bar = document.createElement("div");
-  bar.className = "progress-bar";
-  bar.setAttribute("role", "progressbar");
-  bar.setAttribute("aria-label", "下載進度");
-  bar.setAttribute("aria-valuemin", "0");
-  bar.setAttribute("aria-valuemax", "100");
-
-  track.appendChild(bar);
-
-  return { track, bar };
-}
-
-function updateProgressBar(bar, percent) {
-  bar.style.width = `${percent ?? 0}%`;
-
-  if (percent !== null) {
-    bar.setAttribute("aria-valuenow", String(percent));
-  } else {
-    bar.removeAttribute("aria-valuenow");
-  }
-}
-
-function createOpenFileButton() {
-  const button = document.createElement("button");
-  button.className = "open-file-button";
-  button.title = "開啟檔案位置";
-  button.setAttribute("aria-label", "開啟檔案位置");
-  button.hidden = true;
-
-  button.innerHTML = `
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z"/>
-    </svg>
-  `;
-
-  return button;
-}
-
-function createVideoActions() {
-  const actions = document.createElement("div");
-  actions.className = "video-actions";
-
-  const quality = document.createElement("select");
-  quality.className = "video-quality";
-
-  const button = document.createElement("button");
-  button.className = "download-button";
-
-  const cancel = document.createElement("button");
-  cancel.className = "cancel-button";
-  cancel.textContent = "取消";
-
-  const openFile = createOpenFileButton();
-
-  actions.append(quality, button, cancel, openFile);
-
-  return { actions, quality, button, cancel, openFile };
-}
-
-function createVideoHeader() {
-  const header = document.createElement("div");
-  header.className = "video-header";
-
-  const title = document.createElement("div");
-  title.className = "video-title";
-
-  header.appendChild(title);
-
-  return { header, title };
-}
-
-function showDetectionCard(title, message = "正在偵測影片...") {
-  const container = document.getElementById("videos");
-
-  let card = document.getElementById("detection-card");
-
-  if (!card) {
-    card = document.createElement("div");
-    card.id = "detection-card";
-    card.className = "video";
-
-    const { header } = createVideoHeader();
-
-    const status = document.createElement("div");
-    status.className = "download-state";
-
-    card.append(header, status);
-    container.prepend(card);
-  }
-
-  card.querySelector(".video-title").textContent = title || "未命名影片";
-  card.querySelector(".download-state").textContent = message;
 }
 
 async function sendDownloadAction(type, taskId) {
@@ -236,9 +136,9 @@ function updateTaskView(view, task) {
       status.textContent = getDownloadStatusLabel("cancelled");
       break;
 
-  default:
-    button.textContent = "Download";
-    status.textContent = "尚未下載";
+    default:
+      button.textContent = "Download";
+      status.textContent = "尚未下載";
   }
 
   if (!view.qualityReady && !task?.status) {
@@ -631,421 +531,421 @@ async function loadVideos() {
   try {
     const container = document.getElementById("videos");
 
-  let videoMetadata = null;
-  let metadataPromise = Promise.resolve();
+    let videoMetadata = null;
+    let metadataPromise = Promise.resolve();
 
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    currentWindow: true
-  });
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    });
 
-  if (!tab) {
-    container.textContent = "找不到目前分頁";
-    return;
-  }
+    if (!tab) {
+      container.textContent = "找不到目前分頁";
+      return;
+    }
 
-  activePageUrl = tab.url;
+    activePageUrl = tab.url;
 
-  const pageTitle = cleanVideoTitle(tab.title);
+    const pageTitle = cleanVideoTitle(tab.title);
 
-  showDetectionCard(pageTitle);
+    showDetectionCard(pageTitle);
 
-  const pageMetadata = tab.url?.startsWith("http")
-    ? await chrome.runtime.sendMessage({
+    const pageMetadata = tab.url?.startsWith("http")
+      ? await chrome.runtime.sendMessage({
         type: "GET_METADATA",
         url: tab.url,
         referer: tab.url
       }).catch(() => null)
-    : null;
+      : null;
 
-  const directFormats = pageMetadata?.success
-    ? pageMetadata.metadata?.formats || []
-    : [];
+    const directFormats = pageMetadata?.success
+      ? pageMetadata.metadata?.formats || []
+      : [];
 
-  const useDirectUrl = directFormats.length > 0;
+    const useDirectUrl = directFormats.length > 0;
 
-  if (!useDirectUrl) {
-    showDetectionCard(pageTitle, "正在嘗試其他偵測方式...");
-  }
+    if (!useDirectUrl) {
+      showDetectionCard(pageTitle, "正在嘗試其他偵測方式...");
+    }
 
-  const response = useDirectUrl
-    ? null
-    : await chrome.runtime.sendMessage({
+    const response = useDirectUrl
+      ? null
+      : await chrome.runtime.sendMessage({
         type: "GET_VIDEOS",
         tabId: tab.id
       });
 
-  const videos = useDirectUrl
-    ? [tab.url]
-    : response?.videos || [];
+    const videos = useDirectUrl
+      ? [tab.url]
+      : response?.videos || [];
 
-  const uniqueVideos = [
-    ...new Map(
-      [...videos]
-        .sort((a, b) => {
-          const getPriority = (url) => {
-            if (/\/playlist\.m3u8(?:[?#]|$)/i.test(url)) return 10000;
-            return Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
-          };
+    const uniqueVideos = [
+      ...new Map(
+        [...videos]
+          .sort((a, b) => {
+            const getPriority = (url) => {
+              if (/\/playlist\.m3u8(?:[?#]|$)/i.test(url)) return 10000;
+              return Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
+            };
 
-          return getPriority(a) - getPriority(b);
-        })
-        .map((url) => [getDownloadGroupKey(url), url])
-    ).values()
-  ];
+            return getPriority(a) - getPriority(b);
+          })
+          .map((url) => [getDownloadGroupKey(url), url])
+      ).values()
+    ];
 
-  if (uniqueVideos.length > 0) {
-    document.getElementById("detection-card")?.remove();
+    if (uniqueVideos.length > 0) {
+      document.getElementById("detection-card")?.remove();
 
-    for (const view of taskViews.values()) {
-      view.item.remove();
-    }
-
-    taskViews.clear();
-  }
-
-  if (uniqueVideos.length === 0) {
-    showDetectionCard(
-      pageTitle,
-      "尚未偵測到影片，請嘗試播放影片"
-    );
-  }
-
-  uniqueVideos.forEach((url) => {
-    const item = document.createElement("div");
-    item.className = "video";
-
-    const { header, title } = createVideoHeader();
-
-    let filename = "未命名影片";
-
-    try {
-      filename =
-        decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
-        filename;
-    } catch {
-      // 保留預設名稱
-    }
-
-    let baseTitle = pageTitle || filename;
-
-    function updateVideoTitle() {
-      const selected = quality.selectedOptions[0];
-      const resolution = selected?.dataset.resolution;
-
-      title.textContent = resolution
-        ? `${baseTitle} [${resolution}].mp4`
-        : baseTitle;
-    }
-
-    title.textContent = baseTitle;
-    title.title = url;
-
-    const type = document.createElement("span");
-    type.className = "type";
-    type.textContent = /\.m3u8(?:[?#]|$)/i.test(url)
-      ? "M3U8"
-      : "MP4";
-
-    const remove = document.createElement("button");
-    remove.className = "remove-video-button";
-    remove.textContent = "×";
-    remove.title = "移除影片";
-    remove.setAttribute("aria-label", "移除影片");
-
-    remove.addEventListener("click", async () => {
-      remove.disabled = true;
-
-      try {
-        const result = await chrome.runtime.sendMessage({
-          type: "REMOVE_VIDEO",
-          tabId: tab.id,
-          url
-        });
-
-        if (!result?.success) {
-          throw new Error("移除影片失敗");
-        }
-
-        item.remove();
-        taskViews.delete(url);
-
-        const count = container.querySelectorAll(".video").length;
-
-        if (count === 0) {
-          container.textContent = "尚未偵測到影片，請先播放影片";
-        }
-      } catch (error) {
-        console.error(error);
-        remove.disabled = false;
+      for (const view of taskViews.values()) {
+        view.item.remove();
       }
-    });
 
-    header.append(type, remove);
+      taskViews.clear();
+    }
 
-    const {
-      actions,
-      quality,
-      button,
-      cancel: cancelButton,
-      openFile: openFileButton
-    } = createVideoActions();
+    if (uniqueVideos.length === 0) {
+      showDetectionCard(
+        pageTitle,
+        "尚未偵測到影片，請嘗試播放影片"
+      );
+    }
 
-    quality.hidden = true;
+    uniqueVideos.forEach((url) => {
+      const item = document.createElement("div");
+      item.className = "video";
 
-    const needsQuality =
-      useDirectUrl || /\.m3u8(?:[?#]|$)/i.test(url);
+      const { header, title } = createVideoHeader();
 
-    button.disabled = needsQuality;
-    button.textContent = needsQuality ? "Loading..." : "Download";
-
-    cancelButton.hidden = true;
-
-    const {
-      track: progressTrack,
-      bar: progressBar
-    } = createProgressBar();
-
-    const footer = document.createElement("div");
-    footer.className = "video-footer";
-
-    const status = document.createElement("span");
-    status.className = "download-state";
-    status.textContent = "尚未下載";
-
-    const speed = document.createElement("span");
-    speed.className = "download-speed";
-    speed.textContent = "速度：—";
-
-    footer.append(status, speed);
-
-    const view = {
-      item,
-      taskId: null,
-      title,
-      button,
-      cancelButton,
-      openFileButton,
-      status,
-      speed,
-      progressBar,
-      quality,
-      qualityReady: !needsQuality
-    };
-
-    taskViews.set(url, view);
-
-    openFileButton.addEventListener("click", async () => {
-      if (!view.taskId) return;
-
-      openFileButton.disabled = true;
+      let filename = "未命名影片";
 
       try {
-        const task = await getTask(view.taskId);
-
-        if (task?.status !== "completed" || !task.filePath) {
-          throw new Error("找不到下載檔案路徑");
-        }
-
-        const result = await chrome.runtime.sendMessage({
-          type: "OPEN_FILE",
-          filePath: task.filePath
-        });
-
-        if (!result?.success) {
-          throw new Error(result?.message || "無法開啟檔案位置");
-        }
-      } catch (error) {
-        status.textContent = `開啟失敗：${error.message}`;
-      } finally {
-        openFileButton.disabled = false;
+        filename =
+          decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
+          filename;
+      } catch {
+        // 保留預設名稱
       }
-    });
 
-    quality.addEventListener("change", () => {
-      refreshDownloads().catch(console.error);
-    });
+      let baseTitle = pageTitle || filename;
 
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      cancelButton.disabled = true;
-      button.textContent = "Starting...";
-      status.textContent = "正在建立下載任務...";
+      function updateVideoTitle() {
+        const selected = quality.selectedOptions[0];
+        const resolution = selected?.dataset.resolution;
 
-      try {
-        await metadataPromise;
+        title.textContent = resolution
+          ? `${baseTitle} [${resolution}].mp4`
+          : baseTitle;
+      }
 
-        const currentTask = view.taskId
-          ? await getTask(view.taskId)
-          : null;
+      title.textContent = baseTitle;
+      title.title = url;
 
-        if (
-          !currentTask ||
-          ["completed", "failed", "cancelled", "interrupted"].includes(currentTask.status)
-        ) {
+      const type = document.createElement("span");
+      type.className = "type";
+      type.textContent = /\.m3u8(?:[?#]|$)/i.test(url)
+        ? "M3U8"
+        : "MP4";
+
+      const remove = document.createElement("button");
+      remove.className = "remove-video-button";
+      remove.textContent = "×";
+      remove.title = "移除影片";
+      remove.setAttribute("aria-label", "移除影片");
+
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+
+        try {
           const result = await chrome.runtime.sendMessage({
-            type: "START_DOWNLOAD",
-            ...(["cancelled", "interrupted"].includes(currentTask?.status)
-              ? { taskId: view.taskId }
-              : {}),
-            url,
-            referer: tab.url,
-            title: pageTitle || videoMetadata?.title,
-            height: quality.hidden
-              ? videoMetadata?.height
-              : Number(quality.selectedOptions[0].dataset.height),
-            formatId: quality.hidden ? null : quality.value
+            type: "REMOVE_VIDEO",
+            tabId: tab.id,
+            url
           });
 
           if (!result?.success) {
-            throw new Error(result?.message || "無法建立下載任務");
+            throw new Error("移除影片失敗");
           }
-        } else {
+
+          item.remove();
+          taskViews.delete(url);
+
+          const count = container.querySelectorAll(".video").length;
+
+          if (count === 0) {
+            container.textContent = "尚未偵測到影片，請先播放影片";
+          }
+        } catch (error) {
+          console.error(error);
+          remove.disabled = false;
+        }
+      });
+
+      header.append(type, remove);
+
+      const {
+        actions,
+        quality,
+        button,
+        cancel: cancelButton,
+        openFile: openFileButton
+      } = createVideoActions();
+
+      quality.hidden = true;
+
+      const needsQuality =
+        useDirectUrl || /\.m3u8(?:[?#]|$)/i.test(url);
+
+      button.disabled = needsQuality;
+      button.textContent = needsQuality ? "Loading..." : "Download";
+
+      cancelButton.hidden = true;
+
+      const {
+        track: progressTrack,
+        bar: progressBar
+      } = createProgressBar();
+
+      const footer = document.createElement("div");
+      footer.className = "video-footer";
+
+      const status = document.createElement("span");
+      status.className = "download-state";
+      status.textContent = "尚未下載";
+
+      const speed = document.createElement("span");
+      speed.className = "download-speed";
+      speed.textContent = "速度：—";
+
+      footer.append(status, speed);
+
+      const view = {
+        item,
+        taskId: null,
+        title,
+        button,
+        cancelButton,
+        openFileButton,
+        status,
+        speed,
+        progressBar,
+        quality,
+        qualityReady: !needsQuality
+      };
+
+      taskViews.set(url, view);
+
+      openFileButton.addEventListener("click", async () => {
+        if (!view.taskId) return;
+
+        openFileButton.disabled = true;
+
+        try {
           const task = await getTask(view.taskId);
 
-          if (task?.status === "downloading") {
-            await sendDownloadAction("PAUSE_DOWNLOAD", view.taskId);
-          } else if (task?.status === "paused") {
-            await sendDownloadAction("RESUME_DOWNLOAD", view.taskId);
+          if (task?.status !== "completed" || !task.filePath) {
+            throw new Error("找不到下載檔案路徑");
           }
+
+          const result = await chrome.runtime.sendMessage({
+            type: "OPEN_FILE",
+            filePath: task.filePath
+          });
+
+          if (!result?.success) {
+            throw new Error(result?.message || "無法開啟檔案位置");
+          }
+        } catch (error) {
+          status.textContent = `開啟失敗：${error.message}`;
+        } finally {
+          openFileButton.disabled = false;
         }
+      });
 
-        await refreshDownloads();
-      } catch (error) {
-        status.textContent = `操作失敗：${error.message}`;
-      } finally {
-        button.disabled = false;
-        cancelButton.disabled = false;
-      }
-    });
+      quality.addEventListener("change", () => {
+        refreshDownloads().catch(console.error);
+      });
 
-    cancelButton.addEventListener("click", async () => {
-      if (!view.taskId) return;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        cancelButton.disabled = true;
+        button.textContent = "Starting...";
+        status.textContent = "正在建立下載任務...";
 
-      button.disabled = true;
-      cancelButton.disabled = true;
+        try {
+          await metadataPromise;
 
-      try {
-        await sendDownloadAction("CANCEL_DOWNLOAD", view.taskId);
-        await refreshDownloads();
-      } catch (error) {
-        status.textContent = `取消失敗：${error.message}`;
-      } finally {
-        button.disabled = false;
-        cancelButton.disabled = false;
-      }
-    });
+          const currentTask = view.taskId
+            ? await getTask(view.taskId)
+            : null;
 
-    item.append(header, actions, progressTrack, footer);
-    container.appendChild(item);
+          if (
+            !currentTask ||
+            ["completed", "failed", "cancelled", "interrupted"].includes(currentTask.status)
+          ) {
+            const result = await chrome.runtime.sendMessage({
+              type: "START_DOWNLOAD",
+              ...(["cancelled", "interrupted"].includes(currentTask?.status)
+                ? { taskId: view.taskId }
+                : {}),
+              url,
+              referer: tab.url,
+              title: pageTitle || videoMetadata?.title,
+              height: quality.hidden
+                ? videoMetadata?.height
+                : Number(quality.selectedOptions[0].dataset.height),
+              formatId: quality.hidden ? null : quality.value
+            });
 
-    if (needsQuality) {
-      const metadataRequest = useDirectUrl
-        ? Promise.resolve(pageMetadata)
-        : chrome.runtime.sendMessage({
+            if (!result?.success) {
+              throw new Error(result?.message || "無法建立下載任務");
+            }
+          } else {
+            const task = await getTask(view.taskId);
+
+            if (task?.status === "downloading") {
+              await sendDownloadAction("PAUSE_DOWNLOAD", view.taskId);
+            } else if (task?.status === "paused") {
+              await sendDownloadAction("RESUME_DOWNLOAD", view.taskId);
+            }
+          }
+
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `操作失敗：${error.message}`;
+        } finally {
+          button.disabled = false;
+          cancelButton.disabled = false;
+        }
+      });
+
+      cancelButton.addEventListener("click", async () => {
+        if (!view.taskId) return;
+
+        button.disabled = true;
+        cancelButton.disabled = true;
+
+        try {
+          await sendDownloadAction("CANCEL_DOWNLOAD", view.taskId);
+          await refreshDownloads();
+        } catch (error) {
+          status.textContent = `取消失敗：${error.message}`;
+        } finally {
+          button.disabled = false;
+          cancelButton.disabled = false;
+        }
+      });
+
+      item.append(header, actions, progressTrack, footer);
+      container.appendChild(item);
+
+      if (needsQuality) {
+        const metadataRequest = useDirectUrl
+          ? Promise.resolve(pageMetadata)
+          : chrome.runtime.sendMessage({
             type: "GET_METADATA",
             url,
             referer: tab.url
           });
 
-      metadataRequest.then((result) => {
-        if (result?.success && result.metadata?.title) {
-          baseTitle = result.metadata.title;
-          updateVideoTitle();
-        }
-
-        if (!result?.success || !result.metadata?.formats?.length) {
-          const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
-
-          if (height) {
-            const option = document.createElement("option");
-            option.value = "";
-            option.textContent = `${height}p`;
-
-            quality.replaceChildren(option);
-            quality.hidden = false;
+        metadataRequest.then((result) => {
+          if (result?.success && result.metadata?.title) {
+            baseTitle = result.metadata.title;
+            updateVideoTitle();
           }
+
+          if (!result?.success || !result.metadata?.formats?.length) {
+            const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
+
+            if (height) {
+              const option = document.createElement("option");
+              option.value = "";
+              option.textContent = `${height}p`;
+
+              quality.replaceChildren(option);
+              quality.hidden = false;
+            }
+
+            view.qualityReady = true;
+            button.disabled = false;
+            button.textContent = "Download";
+            return;
+          }
+
+          const formats = [...result.metadata.formats].sort((a, b) => {
+            const heightDiff = (b.height || 0) - (a.height || 0);
+
+            if (heightDiff !== 0) return heightDiff;
+
+            const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
+            const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
+
+            return bHls - aHls;
+          });
+
+          const uniqueFormats = [
+            ...new Map(
+              [...formats].reverse().map((format) => [format.height, format])
+            ).values()
+          ].reverse();
+
+          quality.replaceChildren();
+
+          for (const format of uniqueFormats) {
+            const option = document.createElement("option");
+
+            option.value = format.format_id;
+            option.dataset.height = format.height;
+
+            const resolution = format.width && format.height
+              ? `${format.width}x${format.height}`
+              : null;
+
+            option.textContent = resolution || `${format.height}p`;
+            option.dataset.resolution = resolution || "";
+
+            quality.appendChild(option);
+          }
+
+          quality.selectedIndex = 0;
+          quality.hidden = false;
+
+          quality.addEventListener("change", updateVideoTitle);
+          updateVideoTitle();
 
           view.qualityReady = true;
           button.disabled = false;
           button.textContent = "Download";
-          return;
-        }
-
-        const formats = [...result.metadata.formats].sort((a, b) => {
-          const heightDiff = (b.height || 0) - (a.height || 0);
-
-          if (heightDiff !== 0) return heightDiff;
-
-          const aHls = a.format_id?.startsWith("hls-") ? 1 : 0;
-          const bHls = b.format_id?.startsWith("hls-") ? 1 : 0;
-
-          return bHls - aHls;
+        }).catch((error) => {
+          console.error(error);
+          view.qualityReady = true;
+          button.disabled = false;
+          button.textContent = "Download";
         });
-
-        const uniqueFormats = [
-          ...new Map(
-            [...formats].reverse().map((format) => [format.height, format])
-          ).values()
-        ].reverse();
-
-        quality.replaceChildren();
-
-        for (const format of uniqueFormats) {
-          const option = document.createElement("option");
-
-          option.value = format.format_id;
-          option.dataset.height = format.height;
-
-          const resolution = format.width && format.height
-            ? `${format.width}x${format.height}`
-            : null;
-
-          option.textContent = resolution || `${format.height}p`;
-          option.dataset.resolution = resolution || "";
-
-          quality.appendChild(option);
-        }
-
-        quality.selectedIndex = 0;
-        quality.hidden = false;
-
-        quality.addEventListener("change", updateVideoTitle);
-        updateVideoTitle();
-
-        view.qualityReady = true;
-        button.disabled = false;
-        button.textContent = "Download";
-      }).catch((error) => {
-        console.error(error);
-        view.qualityReady = true;
-        button.disabled = false;
-        button.textContent = "Download";
-      });
-    }
-  });
-
-  await refreshDownloads();
-
-  if (uniqueVideos.length > 0 && tab.url && !useDirectUrl) {
-    metadataPromise = chrome.runtime.sendMessage({
-      type: "GET_METADATA",
-      url: tab.url,
-      referer: tab.url
-    }).then((result) => {
-      if (!result?.success || !result.metadata) return;
-
-      videoMetadata = result.metadata;
-
-      const { title } = result.metadata;
-
-      if (title && !pageTitle) {
-        for (const view of taskViews.values()) {
-          view.title.textContent = title;
-        }
       }
-    }).catch(console.error);
-  }
+    });
+
+    await refreshDownloads();
+
+    if (uniqueVideos.length > 0 && tab.url && !useDirectUrl) {
+      metadataPromise = chrome.runtime.sendMessage({
+        type: "GET_METADATA",
+        url: tab.url,
+        referer: tab.url
+      }).then((result) => {
+        if (!result?.success || !result.metadata) return;
+
+        videoMetadata = result.metadata;
+
+        const { title } = result.metadata;
+
+        if (title && !pageTitle) {
+          for (const view of taskViews.values()) {
+            view.title.textContent = title;
+          }
+        }
+      }).catch(console.error);
+    }
   } finally {
     loadingVideos = false;
   }
