@@ -260,3 +260,30 @@ export function initializeVideoActions(quality, button, cancelButton, needsQuali
 
     cancelButton.hidden = true;
 }
+
+export function populateCompletedQuality(quality, task) {
+    const option = document.createElement("option");
+    option.value = task.formatId ?? "";
+    option.textContent = `${task.height}p`;
+
+    quality.replaceChildren(option);
+    quality.hidden = false;
+}
+
+export function enableDownloadButton(button) {
+    button.disabled = false;
+    button.textContent = "Download";
+}
+
+export function createVideoCard(url, pageTitle) {
+    const item = createVideoItem();
+    const { header, title } = createVideoHeader();
+    const filename = getVideoFilename(url);
+    const baseTitle = setVideoTitle(title, pageTitle, filename, url);
+    const type = createVideoType(url);
+    const remove = createVideoRemoveButton();
+
+    header.append(type, remove);
+
+    return { item, header, title, remove, baseTitle };
+}

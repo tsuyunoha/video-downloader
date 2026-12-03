@@ -1,20 +1,17 @@
 import {
   createProgressBar,
   createVideoActions,
-  createVideoHeader,
   showDetectionCard,
   populateQualityOptions,
   updateVideoTitle,
-  createVideoType,
   cleanVideoTitle,
-  createVideoRemoveButton,
-  getVideoFilename,
   createVideoFooter,
-  createVideoItem,
   appendVideoItem,
   populateFallbackQuality,
-  setVideoTitle,
-  initializeVideoActions
+  initializeVideoActions,
+  populateCompletedQuality,
+  enableDownloadButton,
+  createVideoCard
 } from "./popup-ui.js";
 
 import {
@@ -67,12 +64,7 @@ async function refreshDownloads() {
     view.taskId = task?.taskId || null;
 
     if (task?.status === "completed" && task.height && view.quality.hidden) {
-      const option = document.createElement("option");
-      option.value = task.formatId ?? "";
-      option.textContent = `${task.height}p`;
-
-      view.quality.replaceChildren(option);
-      view.quality.hidden = false;
+      populateCompletedQuality(view.quality, task);
     }
 
     updateTaskView(view, task);
@@ -186,14 +178,15 @@ async function loadVideos() {
     }
 
     uniqueVideos.forEach((url) => {
-      const item = createVideoItem();
-      const { header, title } = createVideoHeader();
-      const filename = getVideoFilename(url);
+      const {
+        item,
+        header,
+        title,
+        remove,
+        baseTitle: initialTitle
+      } = createVideoCard(url, pageTitle);
 
-      let baseTitle = setVideoTitle(title, pageTitle, filename, url);
-
-      const type = createVideoType(url);
-      const remove = createVideoRemoveButton();
+      let baseTitle = initialTitle;
 
       remove.addEventListener("click", async () => {
         remove.disabled = true;
@@ -222,8 +215,6 @@ async function loadVideos() {
           remove.disabled = false;
         }
       });
-
-      header.append(type, remove);
 
       const {
         actions,
@@ -387,8 +378,7 @@ async function loadVideos() {
             }
 
             view.qualityReady = true;
-            button.disabled = false;
-            button.textContent = "Download";
+            enableDownloadButton(button);
             return;
           }
 
@@ -401,13 +391,11 @@ async function loadVideos() {
           updateVideoTitle(title, quality, baseTitle);
 
           view.qualityReady = true;
-          button.disabled = false;
-          button.textContent = "Download";
+          enableDownloadButton(button);
         }).catch((error) => {
           console.error(error);
           view.qualityReady = true;
-          button.disabled = false;
-          button.textContent = "Download";
+          enableDownloadButton(button);
         });
       }
     });
