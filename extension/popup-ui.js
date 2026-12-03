@@ -204,3 +204,32 @@ export function getVideoFilename(url) {
 
     return filename;
 }
+
+export function createVideoFooter() {
+    const footer = document.createElement("div");
+    footer.className = "video-footer";
+
+    const status = document.createElement("span");
+    status.className = "download-state";
+    status.textContent = "尚未下載";
+
+    const speed = document.createElement("span");
+    speed.className = "download-speed";
+    speed.textContent = "速度：—";
+
+    footer.append(status, speed);
+
+    return { footer, status, speed };
+}
+
+export function createVideoItem() {
+    const item = document.createElement("div");
+    item.className = "video";
+
+    return item;
+}
+
+export function appendVideoItem(container, item, header, actions, progressTrack, footer) {
+    item.append(header, actions, progressTrack, footer);
+    container.appendChild(item);
+}

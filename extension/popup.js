@@ -8,7 +8,10 @@ import {
   createVideoType,
   cleanVideoTitle,
   createVideoRemoveButton,
-  getVideoFilename
+  getVideoFilename,
+  createVideoFooter,
+  createVideoItem,
+  appendVideoItem
 } from "./popup-ui.js";
 
 import {
@@ -180,9 +183,7 @@ async function loadVideos() {
     }
 
     uniqueVideos.forEach((url) => {
-      const item = document.createElement("div");
-      item.className = "video";
-
+      const item = createVideoItem();
       const { header, title } = createVideoHeader();
       const filename = getVideoFilename(url);
 
@@ -247,18 +248,7 @@ async function loadVideos() {
         bar: progressBar
       } = createProgressBar();
 
-      const footer = document.createElement("div");
-      footer.className = "video-footer";
-
-      const status = document.createElement("span");
-      status.className = "download-state";
-      status.textContent = "尚未下載";
-
-      const speed = document.createElement("span");
-      speed.className = "download-speed";
-      speed.textContent = "速度：—";
-
-      footer.append(status, speed);
+      const { footer, status, speed } = createVideoFooter();
 
       const view = {
         item,
@@ -377,8 +367,7 @@ async function loadVideos() {
         }
       });
 
-      item.append(header, actions, progressTrack, footer);
-      container.appendChild(item);
+      appendVideoItem(container, item, header, actions, progressTrack, footer);
 
       if (needsQuality) {
         const metadataRequest = useDirectUrl
