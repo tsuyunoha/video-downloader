@@ -160,3 +160,47 @@ export function updateVideoTitle(title, quality, baseTitle) {
         ? `${baseTitle} [${resolution}].mp4`
         : baseTitle;
 }
+
+export function createVideoType(url) {
+    const type = document.createElement("span");
+    type.className = "type";
+    type.textContent = /\.m3u8(?:[?#]|$)/i.test(url)
+        ? "M3U8"
+        : "MP4";
+
+    return type;
+}
+
+export function cleanVideoTitle(title = "") {
+    return title
+        .replace(/^\(\d+\)\s*/, "")
+        .replace(/\s+[-–]\s+YouTube$/i, "")
+        .replace(/\s+[-–]\s+Anime1\.me 動畫線上看$/i, "")
+        .replace(/\s+[-–]\s+H動漫\/裏番\/線上看\s+[-–]\s+Hanime1\.me$/i, "")
+        .replace(/\s+[-–]\s+Jable\.TV\s*\|.*$/i, "")
+        .trim();
+}
+
+export function createVideoRemoveButton() {
+    const remove = document.createElement("button");
+    remove.className = "remove-video-button";
+    remove.textContent = "×";
+    remove.title = "移除影片";
+    remove.setAttribute("aria-label", "移除影片");
+
+    return remove;
+}
+
+export function getVideoFilename(url) {
+    let filename = "未命名影片";
+
+    try {
+        filename =
+            decodeURIComponent(new URL(url).pathname.split("/").pop()) ||
+            filename;
+    } catch {
+        // 保留預設名稱
+    }
+
+    return filename;
+}
