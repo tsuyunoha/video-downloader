@@ -11,7 +11,10 @@ import {
   getVideoFilename,
   createVideoFooter,
   createVideoItem,
-  appendVideoItem
+  appendVideoItem,
+  populateFallbackQuality,
+  setVideoTitle,
+  initializeVideoActions
 } from "./popup-ui.js";
 
 import {
@@ -187,10 +190,7 @@ async function loadVideos() {
       const { header, title } = createVideoHeader();
       const filename = getVideoFilename(url);
 
-      let baseTitle = pageTitle || filename;
-
-      title.textContent = baseTitle;
-      title.title = url;
+      let baseTitle = setVideoTitle(title, pageTitle, filename, url);
 
       const type = createVideoType(url);
       const remove = createVideoRemoveButton();
@@ -233,15 +233,10 @@ async function loadVideos() {
         openFile: openFileButton
       } = createVideoActions();
 
-      quality.hidden = true;
-
       const needsQuality =
         useDirectUrl || /\.m3u8(?:[?#]|$)/i.test(url);
 
-      button.disabled = needsQuality;
-      button.textContent = needsQuality ? "Loading..." : "Download";
-
-      cancelButton.hidden = true;
+      initializeVideoActions(quality, button, cancelButton, needsQuality);
 
       const {
         track: progressTrack,
@@ -381,19 +376,14 @@ async function loadVideos() {
         metadataRequest.then((result) => {
           if (result?.success && result.metadata?.title) {
             baseTitle = result.metadata.title;
-            updateVideoTitle();
+            updateVideoTitle(title, quality, baseTitle);
           }
 
           if (!result?.success || !result.metadata?.formats?.length) {
             const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
 
             if (height) {
-              const option = document.createElement("option");
-              option.value = "";
-              option.textContent = `${height}p`;
-
-              quality.replaceChildren(option);
-              quality.hidden = false;
+              populateFallbackQuality(quality, height);
             }
 
             view.qualityReady = true;

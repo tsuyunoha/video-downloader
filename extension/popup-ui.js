@@ -233,3 +233,30 @@ export function appendVideoItem(container, item, header, actions, progressTrack,
     item.append(header, actions, progressTrack, footer);
     container.appendChild(item);
 }
+
+export function populateFallbackQuality(quality, height) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = `${height}p`;
+
+    quality.replaceChildren(option);
+    quality.hidden = false;
+}
+
+export function setVideoTitle(title, pageTitle, filename, url) {
+    const baseTitle = pageTitle || filename;
+
+    title.textContent = baseTitle;
+    title.title = url;
+
+    return baseTitle;
+}
+
+export function initializeVideoActions(quality, button, cancelButton, needsQuality) {
+    quality.hidden = true;
+
+    button.disabled = needsQuality;
+    button.textContent = needsQuality ? "Loading..." : "Download";
+
+    cancelButton.hidden = true;
+}
