@@ -5,7 +5,7 @@ import {
     appendVideoItem,
     initializeVideoActions,
     createVideoCard
-} from "./popup-ui.js";
+} from "../popup/popup-ui.js";
 
 import { bindVideoActions } from "./video-actions.js";
 import { initializeVideoMetadata } from "./video-metadata.js";

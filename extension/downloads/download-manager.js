@@ -4,7 +4,7 @@ import {
     createVideoHeader,
     updateProgressBar,
     populateCompletedQuality
-} from "./popup-ui.js";
+} from "../popup/popup-ui.js";
 
 export function formatBytes(bytes) {
     if (bytes == null || !Number.isFinite(bytes)) return "未知";

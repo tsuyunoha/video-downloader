@@ -1,4 +1,4 @@
-import { getDownloadGroupKey } from "./download-manager.js";
+import { getDownloadGroupKey } from "../downloads/download-manager.js";
 
 export async function detectVideos(tab) {
     const pageMetadata = tab.url?.startsWith("http")

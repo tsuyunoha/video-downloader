@@ -2,7 +2,7 @@ import {
     sendDownloadAction,
     getTask,
     refreshDownloads
-} from "./download-manager.js";
+} from "../downloads/download-manager.js";
 
 export function bindVideoActions({
     tab,

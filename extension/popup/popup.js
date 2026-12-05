@@ -3,10 +3,10 @@ import {
     cleanVideoTitle
 } from "./popup-ui.js";
 
-import { refreshDownloads } from "./download-manager.js";
-import { detectVideos } from "./video-detector.js";
-import { initializeVideoList } from "./video-list.js";
-import { startVideoPolling } from "./video-poller.js";
+import { refreshDownloads } from "../downloads/download-manager.js";
+import { detectVideos } from "../videos/video-detector.js";
+import { initializeVideoList } from "../videos/video-list.js";
+import { startVideoPolling } from "../videos/video-poller.js";
 import { initializePopupControls } from "./popup-controls.js";
 
 chrome.runtime.connect({ name: "download-popup" });

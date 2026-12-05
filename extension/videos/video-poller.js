@@ -1,4 +1,4 @@
-import { refreshDownloads } from "./download-manager.js";
+import { refreshDownloads } from "../downloads/download-manager.js";
 
 export function startVideoPolling({
     taskViews,

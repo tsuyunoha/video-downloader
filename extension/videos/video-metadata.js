@@ -3,7 +3,7 @@ import {
     updateVideoTitle,
     populateFallbackQuality,
     enableDownloadButton
-} from "./popup-ui.js";
+} from "../popup/popup-ui.js";
 
 export function initializeVideoMetadata({
     url,
