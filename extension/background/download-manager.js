@@ -21,13 +21,6 @@ export async function updateDownloadBadge() {
 
     await chrome.action.setBadgeText({ text: "" });
 
-    if (!color) {
-        await chrome.action.setIcon({
-            path: "icons/icon16.png"
-        });
-        return;
-    }
-
     const response = await fetch(
         chrome.runtime.getURL("icons/icon16.png")
     );
@@ -40,10 +33,12 @@ export async function updateDownloadBadge() {
     ctx.drawImage(bitmap, 0, 0, 16, 16);
     bitmap.close();
 
-    ctx.beginPath();
-    ctx.arc(13, 13, 3, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
+    if (color) {
+        ctx.beginPath();
+        ctx.arc(13, 13, 3, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+    }
 
     if (updateId !== iconUpdateId) return;
 
