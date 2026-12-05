@@ -1,19 +1,11 @@
 import {
-    createProgressBar,
-    createVideoActions,
     showDetectionCard,
-    cleanVideoTitle,
-    createVideoFooter,
-    appendVideoItem,
-    initializeVideoActions,
-    createVideoCard
+    cleanVideoTitle
 } from "./popup-ui.js";
 
 import { refreshDownloads } from "./download-manager.js";
-
 import { detectVideos } from "./video-detector.js";
-import { bindVideoActions } from "./video-actions.js";
-import { initializeVideoMetadata } from "./video-metadata.js";
+import { initializeVideoList } from "./video-list.js";
 
 chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
@@ -75,87 +67,18 @@ async function loadVideos() {
             );
         }
 
-        uniqueVideos.forEach((url) => {
-            const {
-                item,
-                header,
-                title,
-                remove,
-                baseTitle: initialTitle
-            } = createVideoCard(url, pageTitle);
-
-            const {
-                actions,
-                quality,
-                button,
-                cancel: cancelButton,
-                openFile: openFileButton
-            } = createVideoActions();
-
-            const needsQuality =
-                useDirectUrl || /\.m3u8(?:[?#]|$)/i.test(url);
-
-            initializeVideoActions(quality, button, cancelButton, needsQuality);
-
-            const {
-                track: progressTrack,
-                bar: progressBar
-            } = createProgressBar();
-
-            const { footer, status, speed } = createVideoFooter();
-
-            const view = {
-                item,
-                taskId: null,
-                title,
-                button,
-                cancelButton,
-                openFileButton,
-                status,
-                speed,
-                progressBar,
-                quality,
-                qualityReady: !needsQuality
-            };
-
-            taskViews.set(url, view);
-
-            bindVideoActions({
-                tab,
-                url,
-                container,
-                item,
-                remove,
-                view,
-                openFileButton,
-                quality,
-                button,
-                cancelButton,
-                status,
-                pageTitle,
-                taskViews,
-                downloadViews,
-                getActivePageUrl: () => activePageUrl,
-                getMetadataPromise: () => metadataPromise,
-                getVideoMetadata: () => videoMetadata
-            });
-
-            appendVideoItem(container, item, header, actions, progressTrack, footer);
-
-            if (needsQuality) {
-                initializeVideoMetadata({
-                    url,
-                    tabUrl: tab.url,
-                    useDirectUrl,
-                    pageMetadata,
-                    pageTitle,
-                    baseTitle: initialTitle,
-                    title,
-                    quality,
-                    button,
-                    view
-                });
-            }
+        initializeVideoList({
+            tab,
+            container,
+            pageTitle,
+            pageMetadata,
+            useDirectUrl,
+            uniqueVideos,
+            taskViews,
+            downloadViews,
+            getActivePageUrl: () => activePageUrl,
+            getMetadataPromise: () => metadataPromise,
+            getVideoMetadata: () => videoMetadata
         });
 
         await refreshDownloads(taskViews, downloadViews, activePageUrl);
