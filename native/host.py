@@ -1,8 +1,4 @@
-import json
-import struct
 import subprocess
-import sys
-import threading
 import ctypes
 import re
 from pathlib import Path
@@ -14,26 +10,10 @@ from config import (
     choose_download_dir,
 )
 from metadata import get_metadata
+from protocol import read_message, send_message
 
-output_lock = threading.Lock()
 tasks_lock = threading.Lock()
 tasks = {}
-
-def read_message():
-    raw_length = sys.stdin.buffer.read(4)
-    if not raw_length:
-        return None
-
-    length = struct.unpack("=I", raw_length)[0]
-    data = sys.stdin.buffer.read(length)
-    return json.loads(data.decode("utf-8"))
-
-def send_message(message):
-    data = json.dumps(message).encode("utf-8")
-    with output_lock:
-        sys.stdout.buffer.write(struct.pack("=I", len(data)))
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
 
 def parse_progress(line):
     if not line.startswith("PROGRESS:"):
