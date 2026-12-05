@@ -9,17 +9,14 @@ import {
   appendVideoItem,
   populateFallbackQuality,
   initializeVideoActions,
-  populateCompletedQuality,
   enableDownloadButton,
   createVideoCard
 } from "./popup-ui.js";
 
 import {
-  updateTaskView,
   sendDownloadAction,
   getTask,
-  getDownloadGroupKey,
-  renderDownloadManager
+  refreshDownloads
 } from "./download-manager.js";
 
 import { detectVideos } from "./video-detector.js";
@@ -28,67 +25,6 @@ chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
 const downloadViews = new Map();
 let activePageUrl = null;
-
-async function refreshDownloads() {
-  const response = await chrome.runtime.sendMessage({
-    type: "GET_DOWNLOADS"
-  });
-
-  const downloads = (response?.downloads || []).reverse();
-
-  const matchedTaskIds = new Set();
-  let quickDownloadMatched = false;
-
-  for (const [url, view] of taskViews) {
-    const selectedFormatId = view.quality.hidden
-      ? null
-      : view.quality.value;
-
-    const matched = downloads.find(([, task]) =>
-      getDownloadGroupKey(task.url) === getDownloadGroupKey(url) &&
-      (task.formatId ?? null) === selectedFormatId
-    ) || (!quickDownloadMatched && downloads.find(([, task]) =>
-      task.quickDownload && task.referer === activePageUrl
-    ));
-
-    if (matched) {
-      matchedTaskIds.add(matched[0]);
-
-      if (matched[1].quickDownload) {
-        quickDownloadMatched = true;
-      }
-    }
-
-    const task = matched
-      ? { ...matched[1], taskId: matched[0] }
-      : null;
-
-    view.taskId = task?.taskId || null;
-
-    if (task?.status === "completed" && task.height && view.quality.hidden) {
-      populateCompletedQuality(view.quality, task);
-    }
-
-    updateTaskView(view, task);
-  }
-
-  const visibleVideoUrls = new Set(
-    [...taskViews.keys()].map(getDownloadGroupKey)
-  );
-
-  const remainingDownloads = downloads.filter(
-    ([taskId, task]) =>
-      !matchedTaskIds.has(taskId) &&
-      !visibleVideoUrls.has(getDownloadGroupKey(task.url))
-  );
-
-  renderDownloadManager(
-    remainingDownloads,
-    downloadViews,
-    refreshDownloads
-  );
-}
-
 let loadingVideos = false;
 
 async function loadVideos() {
@@ -248,7 +184,7 @@ async function loadVideos() {
       });
 
       quality.addEventListener("change", () => {
-        refreshDownloads().catch(console.error);
+        refreshDownloads(taskViews, downloadViews, activePageUrl).catch(console.error);
       });
 
       button.addEventListener("click", async () => {
@@ -295,7 +231,7 @@ async function loadVideos() {
             }
           }
 
-          await refreshDownloads();
+          await refreshDownloads(taskViews, downloadViews, activePageUrl);
         } catch (error) {
           status.textContent = `操作失敗：${error.message}`;
         } finally {
@@ -312,7 +248,7 @@ async function loadVideos() {
 
         try {
           await sendDownloadAction("CANCEL_DOWNLOAD", view.taskId);
-          await refreshDownloads();
+          await refreshDownloads(taskViews, downloadViews, activePageUrl);
         } catch (error) {
           status.textContent = `取消失敗：${error.message}`;
         } finally {
@@ -368,7 +304,7 @@ async function loadVideos() {
       }
     });
 
-    await refreshDownloads();
+    await refreshDownloads(taskViews, downloadViews, activePageUrl);
 
     if (uniqueVideos.length > 0 && tab.url && !useDirectUrl) {
       metadataPromise = chrome.runtime.sendMessage({
@@ -395,11 +331,11 @@ async function loadVideos() {
 }
 
 loadVideos();
-refreshDownloads().catch(console.error);
+refreshDownloads(taskViews, downloadViews, activePageUrl).catch(console.error);
 
 setInterval(async () => {
   try {
-    await refreshDownloads();
+    await refreshDownloads(taskViews, downloadViews, activePageUrl);
 
     if (taskViews.size > 0) return;
 

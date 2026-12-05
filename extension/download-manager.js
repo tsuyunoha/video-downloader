@@ -2,7 +2,8 @@ import {
     createProgressBar,
     createVideoActions,
     createVideoHeader,
-    updateProgressBar
+    updateProgressBar,
+    populateCompletedQuality
 } from "./popup-ui.js";
 
 export function formatBytes(bytes) {
@@ -170,6 +171,76 @@ export function getDownloadGroupKey(url) {
     );
 
     return match ? `youtube:${match[1]}` : url;
+}
+
+export async function refreshDownloads(
+    taskViews,
+    downloadViews,
+    activePageUrl
+) {
+    const response = await chrome.runtime.sendMessage({
+        type: "GET_DOWNLOADS"
+    });
+
+    const downloads = (response?.downloads || []).reverse();
+
+    const matchedTaskIds = new Set();
+    let quickDownloadMatched = false;
+
+    for (const [url, view] of taskViews) {
+        const selectedFormatId = view.quality.hidden
+            ? null
+            : view.quality.value;
+
+        const matched = downloads.find(([, task]) =>
+            getDownloadGroupKey(task.url) === getDownloadGroupKey(url) &&
+            (task.formatId ?? null) === selectedFormatId
+        ) || (!quickDownloadMatched && downloads.find(([, task]) =>
+            task.quickDownload && task.referer === activePageUrl
+        ));
+
+        if (matched) {
+            matchedTaskIds.add(matched[0]);
+
+            if (matched[1].quickDownload) {
+                quickDownloadMatched = true;
+            }
+        }
+
+        const task = matched
+            ? { ...matched[1], taskId: matched[0] }
+            : null;
+
+        view.taskId = task?.taskId || null;
+
+        if (task?.status === "completed" && task.height && view.quality.hidden) {
+            populateCompletedQuality(view.quality, task);
+        }
+
+        updateTaskView(view, task);
+    }
+
+    const visibleVideoUrls = new Set(
+        [...taskViews.keys()].map(getDownloadGroupKey)
+    );
+
+    const remainingDownloads = downloads.filter(
+        ([taskId, task]) =>
+            !matchedTaskIds.has(taskId) &&
+            !visibleVideoUrls.has(getDownloadGroupKey(task.url))
+    );
+
+    const refresh = () => refreshDownloads(
+        taskViews,
+        downloadViews,
+        activePageUrl
+    );
+
+    renderDownloadManager(
+        remainingDownloads,
+        downloadViews,
+        refresh
+    );
 }
 
 export function renderDownloadManager(
