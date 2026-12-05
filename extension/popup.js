@@ -6,6 +6,7 @@ import {
 import { refreshDownloads } from "./download-manager.js";
 import { detectVideos } from "./video-detector.js";
 import { initializeVideoList } from "./video-list.js";
+import { startVideoPolling } from "./video-poller.js";
 
 chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
@@ -110,31 +111,12 @@ async function loadVideos() {
 loadVideos();
 refreshDownloads(taskViews, downloadViews, activePageUrl).catch(console.error);
 
-setInterval(async () => {
-    try {
-        await refreshDownloads(taskViews, downloadViews, activePageUrl);
-
-        if (taskViews.size > 0) return;
-
-        const [tab] = await chrome.tabs.query({
-            active: true,
-            currentWindow: true
-        });
-
-        if (!tab) return;
-
-        const response = await chrome.runtime.sendMessage({
-            type: "GET_VIDEOS",
-            tabId: tab.id
-        });
-
-        if (response?.videos?.length) {
-            await loadVideos();
-        }
-    } catch (error) {
-        console.error(error);
-    }
-}, 3000);
+startVideoPolling({
+    taskViews,
+    downloadViews,
+    getActivePageUrl: () => activePageUrl,
+    loadVideos
+});
 
 const clearCompletedButton = document.getElementById("clearCompletedButton");
 
