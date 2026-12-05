@@ -2,14 +2,10 @@ import {
   createProgressBar,
   createVideoActions,
   showDetectionCard,
-  populateQualityOptions,
-  updateVideoTitle,
   cleanVideoTitle,
   createVideoFooter,
   appendVideoItem,
-  populateFallbackQuality,
   initializeVideoActions,
-  enableDownloadButton,
   createVideoCard
 } from "./popup-ui.js";
 
@@ -21,6 +17,7 @@ import {
 
 import { detectVideos } from "./video-detector.js";
 import { bindVideoActions } from "./video-actions.js";
+import { initializeVideoMetadata } from "./video-metadata.js";
 
 chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
@@ -91,8 +88,6 @@ async function loadVideos() {
         baseTitle: initialTitle
       } = createVideoCard(url, pageTitle);
 
-      let baseTitle = initialTitle;
-
       const {
         actions,
         quality,
@@ -152,46 +147,17 @@ async function loadVideos() {
       appendVideoItem(container, item, header, actions, progressTrack, footer);
 
       if (needsQuality) {
-        const metadataRequest = useDirectUrl
-          ? Promise.resolve(pageMetadata)
-          : chrome.runtime.sendMessage({
-            type: "GET_METADATA",
-            url,
-            referer: tab.url
-          });
-
-        metadataRequest.then((result) => {
-          if (result?.success && result.metadata?.title && !pageTitle) {
-            baseTitle = result.metadata.title;
-            updateVideoTitle(title, quality, baseTitle);
-          }
-
-          if (!result?.success || !result.metadata?.formats?.length) {
-            const height = url.match(/\/(\d+)p\/video\.m3u8(?:[?#]|$)/i)?.[1];
-
-            if (height) {
-              populateFallbackQuality(quality, height);
-            }
-
-            view.qualityReady = true;
-            enableDownloadButton(button);
-            return;
-          }
-
-          populateQualityOptions(quality, result.metadata.formats);
-
-          quality.addEventListener("change", () => {
-            updateVideoTitle(title, quality, baseTitle);
-          });
-
-          updateVideoTitle(title, quality, baseTitle);
-
-          view.qualityReady = true;
-          enableDownloadButton(button);
-        }).catch((error) => {
-          console.error(error);
-          view.qualityReady = true;
-          enableDownloadButton(button);
+        initializeVideoMetadata({
+          url,
+          tabUrl: tab.url,
+          useDirectUrl,
+          pageMetadata,
+          pageTitle,
+          baseTitle: initialTitle,
+          title,
+          quality,
+          button,
+          view
         });
       }
     });
