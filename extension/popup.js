@@ -22,6 +22,8 @@ import {
   renderDownloadManager
 } from "./download-manager.js";
 
+import { detectVideos } from "./video-detector.js";
+
 chrome.runtime.connect({ name: "download-popup" });
 const taskViews = new Map();
 const downloadViews = new Map();
@@ -116,49 +118,15 @@ async function loadVideos() {
 
     showDetectionCard(pageTitle);
 
-    const pageMetadata = tab.url?.startsWith("http")
-      ? await chrome.runtime.sendMessage({
-        type: "GET_METADATA",
-        url: tab.url,
-        referer: tab.url
-      }).catch(() => null)
-      : null;
-
-    const directFormats = pageMetadata?.success
-      ? pageMetadata.metadata?.formats || []
-      : [];
-
-    const useDirectUrl = directFormats.length > 0;
+    const {
+      pageMetadata,
+      useDirectUrl,
+      uniqueVideos
+    } = await detectVideos(tab);
 
     if (!useDirectUrl) {
       showDetectionCard(pageTitle, "正在嘗試其他偵測方式...");
     }
-
-    const response = useDirectUrl
-      ? null
-      : await chrome.runtime.sendMessage({
-        type: "GET_VIDEOS",
-        tabId: tab.id
-      });
-
-    const videos = useDirectUrl
-      ? [tab.url]
-      : response?.videos || [];
-
-    const uniqueVideos = [
-      ...new Map(
-        [...videos]
-          .sort((a, b) => {
-            const getPriority = (url) => {
-              if (/\/playlist\.m3u8(?:[?#]|$)/i.test(url)) return 10000;
-              return Number(url.match(/\/(\d+)p\/video\.m3u8/i)?.[1] || 0);
-            };
-
-            return getPriority(a) - getPriority(b);
-          })
-          .map((url) => [getDownloadGroupKey(url), url])
-      ).values()
-    ];
 
     if (uniqueVideos.length > 0) {
       document.getElementById("detection-card")?.remove();
@@ -365,7 +333,7 @@ async function loadVideos() {
           });
 
         metadataRequest.then((result) => {
-          if (result?.success && result.metadata?.title) {
+          if (result?.success && result.metadata?.title && !pageTitle) {
             baseTitle = result.metadata.title;
             updateVideoTitle(title, quality, baseTitle);
           }
