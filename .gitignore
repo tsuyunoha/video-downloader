@@ -1,25 +1,22 @@
-# Python
-__pycache__/
-*.pyc
-
-# PyInstaller
-native/build/
-native/dist/
-native/settings.json
-*.spec
-
-# Local environment
+# Local files
+/local/
 .venv/
 
-# Private extension key
-extension.pem
+# Python
+**/__pycache__/
+*.py[cod]
 
-# Generated extension package
-extension.crx
+# PyInstaller
+**/build/
+**/dist/
+*.spec
+
+# Local settings
+**/settings.json
 
 # Release binaries
-native/host.exe
-native/tools/*.exe
+/development/native/host.exe
+/development/native/tools/*.exe
 
 # Generated Native Host manifest
-native/host.json
+/development/native/host.json

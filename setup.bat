@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-set "NATIVE_DIR=%~dp0native"
+set "NATIVE_DIR=%~dp0development\native"
 set "HOST_EXE=%NATIVE_DIR%\host.exe"
 set "HOST_MANIFEST=%NATIVE_DIR%\host.json"
 
