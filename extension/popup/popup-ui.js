@@ -136,10 +136,10 @@ export function populateQualityOptions(quality, formats) {
     option.dataset.width = format.width ?? "";
 
     const resolution =
-      format.width && format.height ? `${format.width}x${format.height}` : "";
+      format.width && format.height ? `${format.width}x${format.height}` : null;
 
-    option.textContent = resolution;
-    option.dataset.resolution = resolution;
+    option.textContent = resolution || `${format.height}p`;
+    option.dataset.resolution = resolution || "";
 
     quality.appendChild(option);
   }
