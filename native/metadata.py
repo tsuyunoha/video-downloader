@@ -15,9 +15,10 @@ def get_metadata(url, referer=None):
         "--dump-single-json",
         "--skip-download",
         "--no-playlist",
-        "--extractor-args", "generic:impersonate",
+        "--extractor-args",
+        "generic:impersonate",
         "--",
-        url
+        url,
     ]
 
     try:
@@ -27,7 +28,7 @@ def get_metadata(url, referer=None):
             text=True,
             errors="replace",
             timeout=30,
-            creationflags=subprocess.CREATE_NO_WINDOW
+            creationflags=subprocess.CREATE_NO_WINDOW,
         )
 
         if (
@@ -37,10 +38,12 @@ def get_metadata(url, referer=None):
             and urlparse(referer).scheme in ("http", "https")
         ):
             retry_command = command[:-2] + [
-                "--impersonate", "chrome",
-                "--referer", referer,
+                "--impersonate",
+                "chrome",
+                "--referer",
+                referer,
                 "--",
-                url
+                url,
             ]
 
             result = subprocess.run(
@@ -49,7 +52,7 @@ def get_metadata(url, referer=None):
                 text=True,
                 errors="replace",
                 timeout=30,
-                creationflags=subprocess.CREATE_NO_WINDOW
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
 
         if result.returncode != 0:
@@ -61,25 +64,31 @@ def get_metadata(url, referer=None):
 
         for fmt in info.get("formats") or []:
             height = fmt.get("height")
+            width = fmt.get("width")
             format_id = fmt.get("format_id")
+
+            video_url = fmt.get("url") or ""
 
             if not isinstance(height, int):
                 match = re.search(
-                    r"[-_](\d{3,4})p\.mp4(?:[?#]|$)",
-                    fmt.get("url") or "",
-                    re.IGNORECASE
+                    r"[-_](\d{3,4})p\.mp4(?:[?#]|$)", video_url, re.IGNORECASE
                 )
                 if match:
                     height = int(match.group(1))
 
-            if not isinstance(height, int) or format_id is None:
-                continue
+            if not isinstance(width, int):
+                resolution = fmt.get("resolution") or ""
 
-            formats.append({
-                "format_id": format_id,
-                "height": height,
-                "width": fmt.get("width")
-            })
+                match = re.search(r"(\d{3,4})x(\d{3,4})", resolution)
+
+                if not match:
+                    match = re.search(r"(\d{3,4})x(\d{3,4})", video_url)
+
+                if match:
+                    width = int(match.group(1))
+                    height = height if isinstance(height, int) else int(match.group(2))
+
+            formats.append({"format_id": format_id, "height": height, "width": width})
 
         formats.sort(key=lambda fmt: fmt["height"], reverse=True)
 
@@ -88,7 +97,7 @@ def get_metadata(url, referer=None):
             "width": info.get("width"),
             "height": info.get("height"),
             "resolution": info.get("resolution"),
-            "formats": formats
+            "formats": formats,
         }
 
         return True, "取得影片資訊成功", metadata

@@ -23,6 +23,7 @@ async function startQuickDownload(
   onMessage,
   formatId = null,
   height = null,
+  width = null,
 ) {
   const taskId = crypto.randomUUID();
 
@@ -37,6 +38,7 @@ async function startQuickDownload(
         referer: quick.pageUrl,
         title: quick.title,
         height,
+        width,
         formatId,
       },
       onMessage,
@@ -213,6 +215,7 @@ function sendNativeRequest(message, onMessage) {
           referer: message.referer,
           title: message.title,
           height: message.height,
+          width: message.width,
           formatId: message.formatId,
           quickDownload: true,
           status: "starting",
@@ -307,6 +310,7 @@ async function quickDownload(tab, onMessage) {
       onMessage,
       bestFormat?.format_id || null,
       bestFormat?.height || null,
+      bestFormat?.width || null,
     );
   } catch (error) {
     console.error("[Quick Download] 下載失敗：", error);

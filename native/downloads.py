@@ -11,9 +11,9 @@ from config import (
     get_download_dir,
 )
 
-
 tasks_lock = threading.Lock()
 tasks = {}
+
 
 def parse_progress(line):
     if not line.startswith("PROGRESS:"):
@@ -37,8 +37,9 @@ def parse_progress(line):
         "downloaded": number(downloaded),
         "total": number(total) or number(estimated_total),
         "speed": number(speed),
-        "eta": number(eta)
+        "eta": number(eta),
     }
+
 
 def add_video_resolution(file_path):
     if not file_path:
@@ -52,15 +53,19 @@ def add_video_resolution(file_path):
     result = subprocess.run(
         [
             "ffprobe",
-            "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=width,height",
-            "-of", "csv=p=0:s=x",
-            str(path)
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "csv=p=0:s=x",
+            str(path),
         ],
         capture_output=True,
         text=True,
-        creationflags=subprocess.CREATE_NO_WINDOW
+        creationflags=subprocess.CREATE_NO_WINDOW,
     )
 
     resolution = result.stdout.strip()
@@ -68,9 +73,7 @@ def add_video_resolution(file_path):
     if not re.fullmatch(r"\d+x\d+", resolution):
         return file_path
 
-    new_path = path.with_name(
-        f"{path.stem} [{resolution}]{path.suffix}"
-    )
+    new_path = path.with_name(f"{path.stem} [{resolution}]{path.suffix}")
 
     if new_path == path or new_path.exists():
         return file_path
@@ -78,6 +81,7 @@ def add_video_resolution(file_path):
     path.rename(new_path)
 
     return str(new_path)
+
 
 def download_in_background(task_id):
     with tasks_lock:
@@ -100,23 +104,26 @@ def download_in_background(task_id):
 
     command = [
         YT_DLP,
-        "--encoding", "utf-8",
-        "-P", str(download_dir),
-        "-o", output_format,
-        "--merge-output-format", "mp4",
+        "--encoding",
+        "utf-8",
+        "-P",
+        str(download_dir),
+        "-o",
+        output_format,
+        "--merge-output-format",
+        "mp4",
         "--newline",
-        "--print", "after_move:FILEPATH:%(filepath)s",
+        "--print",
+        "after_move:FILEPATH:%(filepath)s",
         "--progress",
         "--progress-template",
         "download:PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
         "--",
-        url
+        url,
     ]
 
     if cookie:
-        command[1:1] = [
-            "--add-header", f"Cookie:{cookie}"
-        ]
+        command[1:1] = ["--add-header", f"Cookie:{cookie}"]
 
     if format_id:
         hostname = urlparse(url).hostname
@@ -126,12 +133,9 @@ def download_in_background(task_id):
             "www.youtube.com",
             "m.youtube.com",
             "youtu.be",
-            "music.youtube.com"
+            "music.youtube.com",
         ):
-            command[1:1] = [
-                "-f",
-                f"{format_id}+ba[ext=m4a]/{format_id}+ba/{format_id}"
-            ]
+            command[1:1] = ["-f", f"{format_id}+ba[ext=m4a]/{format_id}+ba/{format_id}"]
         else:
             command[1:1] = ["-f", str(format_id)]
 
@@ -149,10 +153,7 @@ def download_in_background(task_id):
             current_command = command.copy()
 
             if attempt == 1:
-                current_command[1:1] = [
-                    "--impersonate", "chrome",
-                    "--referer", referer
-                ]
+                current_command[1:1] = ["--impersonate", "chrome", "--referer", referer]
 
             process = subprocess.Popen(
                 current_command,
@@ -162,7 +163,7 @@ def download_in_background(task_id):
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                creationflags=subprocess.CREATE_NO_WINDOW
+                creationflags=subprocess.CREATE_NO_WINDOW,
             )
 
             with tasks_lock:
@@ -194,11 +195,9 @@ def download_in_background(task_id):
                         active = task["status"] == "downloading"
 
                     if active:
-                        send_message({
-                            "type": "DOWNLOAD_PROGRESS",
-                            "taskId": task_id,
-                            **progress
-                        })
+                        send_message(
+                            {"type": "DOWNLOAD_PROGRESS", "taskId": task_id, **progress}
+                        )
 
             process.wait()
             stderr = "\n".join(output_lines)
@@ -213,10 +212,14 @@ def download_in_background(task_id):
             if process.returncode == 0:
                 break
 
-            if attempt == 0 and referer and re.search(
-                r"(?:HTTP Error 403|403 Forbidden|status code 403)",
-                stderr,
-                re.IGNORECASE
+            if (
+                attempt == 0
+                and referer
+                and re.search(
+                    r"(?:HTTP Error 403|403 Forbidden|status code 403)",
+                    stderr,
+                    re.IGNORECASE,
+                )
             ):
                 continue
 
@@ -238,17 +241,17 @@ def download_in_background(task_id):
             else:
                 return
 
-        send_message({
-            "type": "DOWNLOAD_COMPLETE",
-            "taskId": task_id,
-            "success": success,
-            "filePath": file_path if success else None,
-            "message": (
-                "影片下載完成！"
-                if success
-                else stderr[-1000:] or "下載失敗"
-            )
-        })
+        send_message(
+            {
+                "type": "DOWNLOAD_COMPLETE",
+                "taskId": task_id,
+                "success": success,
+                "filePath": file_path if success else None,
+                "message": (
+                    "影片下載完成！" if success else stderr[-1000:] or "下載失敗"
+                ),
+            }
+        )
 
     except OSError as error:
         with tasks_lock:
@@ -257,12 +260,15 @@ def download_in_background(task_id):
                 return
             task["status"] = "failed"
 
-        send_message({
-            "type": "DOWNLOAD_COMPLETE",
-            "taskId": task_id,
-            "success": False,
-            "message": str(error)
-        })
+        send_message(
+            {
+                "type": "DOWNLOAD_COMPLETE",
+                "taskId": task_id,
+                "success": False,
+                "message": str(error),
+            }
+        )
+
 
 def stop_process(process):
     if process.poll() is not None:
@@ -272,10 +278,20 @@ def stop_process(process):
         ["taskkill", "/PID", str(process.pid), "/T", "/F"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=subprocess.CREATE_NO_WINDOW
+        creationflags=subprocess.CREATE_NO_WINDOW,
     )
 
-def start_task(task_id, url, title=None, height=None, format_id=None, referer=None, cookie=None):
+
+def start_task(
+    task_id,
+    url,
+    title=None,
+    height=None,
+    format_id=None,
+    referer=None,
+    cookie=None,
+    width=None,
+):
     if urlparse(url).scheme not in ("http", "https"):
         return False, "無效的影片網址"
 
@@ -295,6 +311,7 @@ def start_task(task_id, url, title=None, height=None, format_id=None, referer=No
             "url": url,
             "title": title,
             "height": height,
+            "width": width,
             "format_id": format_id,
             "download_dir": get_download_dir(),
             "referer": (
@@ -307,13 +324,11 @@ def start_task(task_id, url, title=None, height=None, format_id=None, referer=No
             "cookie": cookie if isinstance(cookie, str) else None,
             "status": "downloading",
             "process": None,
-            "thread": None
+            "thread": None,
         }
 
     thread = threading.Thread(
-        target=download_in_background,
-        args=(task_id,),
-        daemon=True
+        target=download_in_background, args=(task_id,), daemon=True
     )
 
     with tasks_lock:
@@ -321,6 +336,7 @@ def start_task(task_id, url, title=None, height=None, format_id=None, referer=No
 
     thread.start()
     return True, "已開始背景下載"
+
 
 def control_task(task_id, action):
     with tasks_lock:
@@ -365,9 +381,7 @@ def control_task(task_id, action):
 
         task["status"] = "downloading"
         new_thread = threading.Thread(
-            target=download_in_background,
-            args=(task_id,),
-            daemon=True
+            target=download_in_background, args=(task_id,), daemon=True
         )
         task["thread"] = new_thread
 
