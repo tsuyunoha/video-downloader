@@ -8,6 +8,8 @@ from protocol import send_message
 from config import (
     OUTPUT_FORMAT,
     YT_DLP,
+    FFMPEG,
+    FFPROBE,
     get_download_dir,
 )
 
@@ -52,7 +54,7 @@ def add_video_resolution(file_path):
 
     result = subprocess.run(
         [
-            "ffprobe",
+            FFPROBE,
             "-v",
             "error",
             "-select_streams",
@@ -104,6 +106,8 @@ def download_in_background(task_id):
 
     command = [
         YT_DLP,
+        "--ffmpeg-location",
+        FFMPEG,
         "--encoding",
         "utf-8",
         "-P",

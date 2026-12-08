@@ -10,3 +10,16 @@ native/settings.json
 
 # Local environment
 .venv/
+
+# Private extension key
+extension.pem
+
+# Generated extension package
+extension.crx
+
+# Release binaries
+native/host.exe
+native/tools/*.exe
+
+# Generated Native Host manifest
+native/host.json

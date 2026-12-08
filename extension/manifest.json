@@ -3,6 +3,7 @@
   "name": "Video Downloader",
   "version": "0.1.0",
   "description": "Download videos using yt-dlp.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwBUh9Ujjkbuhe0hMtiGI2Lh0zF7QX+x73nCOfLIfQ6ZSC3axnbBZ3IKGVsK8u4BfqPNMIoDWUEdekgi3lK5YXEqsoAI0cBc8xvbL3TwgWlXT8ABajRv7+Y+neCb6YWrg6H/ddUdE4pyMo806AKcsCj+JgqlH4/b/XHeDuQ2o7cObG1YaoD+V51ayBFsIfYiHOH51PGm2c3PclT2+r3ic89NmsHAyY6Q7/ZpSYdoPZ/Mtigo6Sy81gbLpn9waxd0ukHCfBuHxFh0ka6q35xNp+yzrJ/NwXpiJdCKFeGVHVPAHlwaGmP6z5XYZZThez50pkXPxAhCFPM3nLNvH/fS/awIDAQAB",
   "permissions": [
     "activeTab",
     "storage",
@@ -11,9 +12,7 @@
     "scripting",
     "cookies"
   ],
-  "host_permissions": [
-    "<all_urls>"
-  ],
+  "host_permissions": ["<all_urls>"],
   "commands": {
     "download-best-quality": {
       "suggested_key": {
