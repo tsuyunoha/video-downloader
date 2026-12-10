@@ -4,6 +4,9 @@
 - Windows 10 / 11
 - Google Chrome
 
+## Download
+[Download VideoDownloader for Windows](https://github.com/tsuyunoha/video_downloader/releases/download/v1.0.0/video_downloader_v1.0.0.zip)
+
 ## Installation
 1. Extract the ZIP file.
 2. Run `setup.bat`.
