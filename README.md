@@ -1,26 +1,33 @@
 # Video Downloader
 
-## Requirements
+[繁體中文](README.md) | [English](README.en.md)
+
+## 功能展示
+
+![Video Downloader](docs/demo.png)
+
+## 系統需求
 
 - Windows 10 / 11
 - Google Chrome
 
-## Download
+## 下載
 
-[Download VideoDownloader for Windows](https://github.com/tsuyunoha/video_downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
+[下載 Video Downloader for Windows](https://github.com/tsuyunoha/video_downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
 
-## Installation
+## 安裝
 
-1. Extract the ZIP file.
-2. Run `setup.bat`.
-3. Open `chrome://extensions/`.
-4. Enable **Developer mode**.
-5. Click **Load unpacked** and select the `extension` folder.
+1. 解壓縮 ZIP 檔案。
+2. 執行 `setup.bat`。
+3. 開啟 `chrome://extensions/`。
+4. 啟用右上角的 **開發人員模式（Developer mode）**。
+5. 點擊 **載入未封裝項目（Load unpacked）**，選擇 `extension` 資料夾。
 
-## Usage
+## 使用方式
 
-Open a website containing a video and use the extension to download it.
+- 開啟含有影片的網站，使用 Chrome 擴充功能即可下載影片。
+- 也可以按下 Ctrl+Q 直接下載最高畫質影片
 
-Default download location: Windows Downloads folder.
+預設下載位置：Windows 的「下載」資料夾。
 
-**Note:** Keep the extracted folder in place. If you move it, run `setup.bat` again.
+**注意：** 請勿移動解壓縮後的資料夾。如果移動了，請重新執行 `setup.bat`。
