@@ -2,6 +2,8 @@
 
 [繁體中文](README.md) | [English](README.en.md)
 
+下載網頁影片的 Chrome 擴充功能，按 Ctrl+Q 就能直接下載最高畫質。
+
 ## 功能展示
 
 ![Video Downloader](docs/demo.png)

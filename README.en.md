@@ -2,6 +2,8 @@
 
 [繁體中文](README.md) | [English](README.en.md)
 
+A Chrome extension for downloading web videos. Press Ctrl+Q to grab the highest quality directly.
+
 ## Demo
 
 ![Video Downloader](docs/demo.png)
