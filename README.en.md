@@ -15,7 +15,7 @@ A Chrome extension for downloading web videos. Press Ctrl+Q to grab the highest 
 
 ## Download
 
-[Download Video Downloader for Windows](https://github.com/tsuyunoha/video_downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
+[Download Video Downloader for Windows](https://github.com/tsuyunoha/video-downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
 
 ## Installation
 

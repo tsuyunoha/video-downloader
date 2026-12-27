@@ -15,7 +15,7 @@
 
 ## 下載
 
-[下載 Video Downloader for Windows](https://github.com/tsuyunoha/video_downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
+[下載 Video Downloader for Windows](https://github.com/tsuyunoha/video-downloader/releases/download/v1.0.1/video_downloader_v1.0.1.zip)
 
 ## 安裝
 
